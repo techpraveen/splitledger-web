@@ -1,0 +1,530 @@
+import { useState, useEffect, useCallback } from 'react';
+import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send } from 'lucide-react';
+import { SplitLedgerLogo } from './components/SplitLedgerLogo';
+import { ThemeToggle } from './components/ThemeToggle';
+import { AuthScreen } from './components/AuthScreen';
+import { UpiSettlementModal } from './components/UpiSettlementModal';
+import { SettingsSupportView } from './components/SettingsSupportView';
+import { DeveloperReleaseView } from './components/DeveloperReleaseView';
+import { INITIAL_USER, type UserProfile, type GroupItem, type ExpenseItem, type SettlementItem, type AppNotificationItem } from './data/mockSplitLedger';
+import { api, getToken, clearToken } from './api/splitledgerApi';
+
+export function App() {
+  const [dark, setDark] = useState(() => localStorage.getItem('sl-theme') === 'dark');
+  const [authed, setAuthed] = useState(() => Boolean(getToken()));
+  const [user, setUser] = useState<UserProfile>(INITIAL_USER);
+  const [tab, setTab] = useState<'dashboard' | 'settlements' | 'notifications' | 'settings' | 'developer'>('dashboard');
+  const [groups, setGroups] = useState<GroupItem[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState('');
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
+  const [balances, setBalances] = useState<Record<string, number>>({});
+  const [settlements, setSettlements] = useState<SettlementItem[]>([]);
+  const [notifs, setNotifs] = useState<AppNotificationItem[]>([]);
+  const [activePayStl, setActivePayStl] = useState<SettlementItem | null>(null);
+
+  const [expTitle, setExpTitle] = useState('');
+  const [expAmt, setExpAmt] = useState('');
+  const [splitMode, setSplitMode] = useState<'EQUAL' | 'TAG' | 'CUSTOM'>('EQUAL');
+  const [taggedIds, setTaggedIds] = useState<string[]>([]);
+  const [customAmts, setCustomAmts] = useState<Record<string, string>>({});
+
+  const [stlPayeeId, setStlPayeeId] = useState('');
+  const [stlAmount, setStlAmount] = useState('');
+
+  const [newGroupName, setNewGroupName] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [apiErr, setApiErr] = useState('');
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark);
+    localStorage.setItem('sl-theme', dark ? 'dark' : 'light');
+  }, [dark]);
+
+  const loadGroupData = useCallback(async (gid: string) => {
+    if (!gid) return;
+    const [ex, bal, grpStl, pendingStl] = await Promise.all([
+      api.getExpenses(gid),
+      api.getGroupBalances(gid).catch(() => []),
+      api.getGroupSettlements(gid).catch(() => []),
+      api.getSettlements().catch(() => []),
+    ]);
+    setExpenses(ex || []);
+    const bMap: Record<string, number> = {};
+    (bal || []).forEach((b: any) => { bMap[b.userId] = Number(b.netBalance ?? 0); });
+    setBalances(bMap);
+
+    const merged = new Map<string, any>();
+    [...(grpStl || []), ...(pendingStl || [])].forEach((item: any) => {
+      if (item?.id) merged.set(item.id, { ...item, amount: Number(item.amount ?? 0) });
+    });
+    setSettlements(Array.from(merged.values()));
+  }, []);
+
+  const syncAll = useCallback(async () => {
+    if (!getToken()) return;
+    setApiErr('');
+    try {
+      const [me, gList, nList] = await Promise.all([
+        api.me(), api.getGroups(), api.getNotifications(),
+      ]);
+      setUser(me);
+      setGroups(gList || []);
+      setNotifs(nList || []);
+      const gid = selectedGroupId || gList?.[0]?.id || '';
+      if (gid) {
+        setSelectedGroupId(gid);
+        await loadGroupData(gid);
+      } else {
+        const pendingStl = await api.getSettlements().catch(() => []);
+        setSettlements((pendingStl || []).map((s: any) => ({ ...s, amount: Number(s.amount ?? 0) })));
+      }
+    } catch (ex: any) {
+      setApiErr(ex.message || 'Backend sync error');
+    }
+  }, [selectedGroupId, loadGroupData]);
+
+  useEffect(() => { if (authed) syncAll(); }, [authed, syncAll]);
+
+  const selectGroup = async (gid: string) => {
+    setSelectedGroupId(gid);
+    setTaggedIds([]);
+    setCustomAmts({});
+    setStlPayeeId('');
+    setStlAmount('');
+    try { await loadGroupData(gid); } catch {}
+  };
+
+  if (!authed) return <AuthScreen onAuthenticated={() => setAuthed(true)} dark={dark} onToggleDark={() => setDark(!dark)} />;
+
+  const activeGroup = groups.find((g) => g.id === selectedGroupId) || groups[0];
+  const members = activeGroup?.members || [];
+  const otherMembers = members.filter((m) => m.userId !== user.id);
+  const myNet = Number(balances[user.id] ?? 0);
+  const owedToYou = myNet > 0 ? myNet : 0;
+  const youOwe = myNet < 0 ? Math.abs(myNet) : 0;
+  const unreadCount = notifs.filter((n) => !n.read).length;
+
+  const memberName = (uid: string, fallback?: string) =>
+    fallback || members.find((m) => m.userId === uid)?.fullName || (uid === user.id ? user.fullName : 'Member');
+
+  const toggleTagMember = (uid: string) => {
+    setTaggedIds((prev) => prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]);
+  };
+
+  const addExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amt = parseFloat(expAmt);
+    if (!activeGroup || !expTitle.trim() || isNaN(amt) || amt <= 0) return;
+    setApiErr('');
+
+    try {
+      const payload: any = {
+        groupId: activeGroup.id,
+        title: expTitle.trim(),
+        category: 'FOOD',
+        totalAmount: amt,
+        currency: 'INR',
+      };
+
+      if (splitMode === 'EQUAL') {
+        payload.equalSplitUserIds = members.map((m) => m.userId);
+      } else if (splitMode === 'TAG') {
+        if (taggedIds.length === 0) {
+          setApiErr('Select at least one member to tag for this expense');
+          return;
+        }
+        payload.equalSplitUserIds = taggedIds;
+      } else {
+        const customSplits = members
+          .map((m) => ({ userId: m.userId, owedAmount: parseFloat(customAmts[m.userId] || '0') }))
+          .filter((item) => !isNaN(item.owedAmount) && item.owedAmount > 0);
+        if (customSplits.length === 0) {
+          setApiErr('Enter at least one member share amount');
+          return;
+        }
+        payload.customSplits = customSplits;
+      }
+
+      await api.createExpense(payload);
+      setExpTitle('');
+      setExpAmt('');
+      setTaggedIds([]);
+      setCustomAmts({});
+      await syncAll();
+    } catch (ex: any) {
+      setApiErr(ex.message);
+    }
+  };
+
+  const startSettlement = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeGroup) return;
+    const targetPayeeId = stlPayeeId || otherMembers[0]?.userId || '';
+    const payee = members.find((m) => m.userId === targetPayeeId);
+    const amt = parseFloat(stlAmount);
+    if (!payee || isNaN(amt) || amt <= 0) {
+      setApiErr('Select a payee and enter a valid ₹ amount');
+      return;
+    }
+    setApiErr('');
+    try {
+      const created = await api.initiateSettlement({
+        groupId: activeGroup.id,
+        payeeId: payee.userId,
+        payeeUpiId: payee.upiId || 'upi@bank',
+        payeeName: payee.fullName,
+        amount: amt,
+        currency: 'INR',
+      });
+      setStlAmount('');
+      await syncAll();
+      if (created?.id) {
+        setActivePayStl({
+          ...created,
+          amount: Number(created.amount ?? amt),
+          payeeName: created.payeeName || payee.fullName,
+          payeeUpiId: created.payeeUpiId || payee.upiId || 'upi@bank',
+        });
+      }
+    } catch (ex: any) {
+      setApiErr(ex.message);
+    }
+  };
+
+  const quickSettleMember = (m: any, defaultAmt: number) => {
+    setStlPayeeId(m.userId);
+    setStlAmount(defaultAmt > 0 ? defaultAmt.toFixed(2) : '');
+    setTab('settlements');
+  };
+
+  const createGrp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    try {
+      const g = await api.createGroup({ name: newGroupName.trim(), groupType: 'TRIP' });
+      setNewGroupName('');
+      if (g?.id) setSelectedGroupId(g.id);
+      await syncAll();
+    } catch (ex: any) { setApiErr(ex.message); }
+  };
+
+  const joinGrp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!joinCode.trim()) return;
+    try {
+      const g = await api.joinGroup(joinCode.trim());
+      setJoinCode('');
+      if (g?.id) setSelectedGroupId(g.id);
+      await syncAll();
+    } catch (ex: any) { setApiErr(ex.message); }
+  };
+
+  const claimUtr = async (id: string, utr: string) => {
+    try { await api.claimUtr(id, utr); await syncAll(); } catch (ex: any) { setApiErr(ex.message); }
+  };
+  const verifyStl = async (id: string, approved: boolean) => {
+    try { await api.verifySettlement(id, approved, approved ? undefined : 'UTR mismatch'); await syncAll(); } catch (ex: any) { setApiErr(ex.message); }
+  };
+  const logout = () => { clearToken(); setAuthed(false); };
+
+  const navItems = [
+    { id: 'dashboard', label: 'Dashboard & Groups', short: 'Groups', icon: LayoutDashboard },
+    { id: 'settlements', label: 'UPI Settlements', short: 'UPI Pay', icon: ArrowLeftRight },
+    { id: 'notifications', label: `Notifications${unreadCount ? ` (${unreadCount})` : ''}`, short: 'Alerts', icon: Bell },
+    { id: 'settings', label: 'Settings & Support', short: 'Settings', icon: Settings },
+    { id: 'developer', label: 'Developer & Releases', short: 'Dev', icon: Code2 },
+  ] as const;
+
+  return (
+    <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 transition-colors pb-20 lg:pb-0">
+      <header className="lg:hidden sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
+        <SplitLedgerLogo size="sm" forceLight />
+        <div className="flex items-center gap-2">
+          <button onClick={syncAll} aria-label="Refresh" className="p-2 rounded-xl bg-slate-900 text-emerald-400 border border-slate-800 cursor-pointer"><RefreshCw className="w-4 h-4" /></button>
+          <ThemeToggle dark={dark} onToggle={() => setDark(!dark)} />
+          <button onClick={logout} aria-label="Sign Out" className="p-2 rounded-xl bg-slate-900 text-slate-400 border border-slate-800 cursor-pointer"><LogOut className="w-4 h-4" /></button>
+        </div>
+      </header>
+      <aside className="hidden lg:flex lg:w-64 bg-slate-950 text-white p-5 flex-col justify-between shrink-0 border-r border-slate-800/80">
+        <div>
+          <SplitLedgerLogo size="md" forceLight />
+          <nav className="mt-8 space-y-1.5">
+            {navItems.map(({ id, label, icon: Icon }) => (
+              <button key={id} onClick={() => setTab(id)} className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition cursor-pointer ${tab === id ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-950' : 'text-slate-400 hover:bg-slate-900 hover:text-white'}`}><Icon className="w-4 h-4" /> {label}</button>
+            ))}
+          </nav>
+        </div>
+        <button onClick={logout} className="mt-8 flex items-center gap-2 text-xs text-slate-400 hover:text-white px-3 py-2 cursor-pointer"><LogOut className="w-4 h-4" /> Sign Out</button>
+      </aside>
+      <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-6xl w-full mx-auto">
+        <div className="hidden lg:flex items-center justify-between mb-6">
+          <div><div className="text-xs font-semibold text-slate-400">Live Connected • {user.upiId}</div><h1 className="text-xl font-extrabold">{user.fullName}</h1></div>
+          <div className="flex items-center gap-2.5">
+            <button onClick={syncAll} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"><RefreshCw className="w-3.5 h-3.5 text-emerald-500" /> Sync</button>
+            <ThemeToggle dark={dark} onToggle={() => setDark(!dark)} />
+          </div>
+        </div>
+        {apiErr && <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-medium">{apiErr}</div>}
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 mb-6">
+          <div className="bg-white dark:bg-slate-900 p-3 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800"><div className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase truncate">Owed To You</div><div className="text-base sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-0.5">₹{owedToYou.toLocaleString('en-IN')}</div></div>
+          <div className="bg-white dark:bg-slate-900 p-3 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800"><div className="text-[10px] sm:text-xs font-semibold text-slate-400 uppercase truncate">You Owe</div><div className="text-base sm:text-2xl font-extrabold text-rose-600 dark:text-rose-400 mt-0.5">₹{youOwe.toLocaleString('en-IN')}</div></div>
+          <div className="bg-gradient-to-br from-slate-900 to-emerald-950 border border-emerald-500/20 text-white p-3 sm:p-5 rounded-2xl"><div className="text-[10px] sm:text-xs font-semibold text-emerald-200/70 uppercase truncate">Net</div><div className="text-base sm:text-2xl font-extrabold text-emerald-400 mt-0.5">{owedToYou - youOwe >= 0 ? '+' : '-'}₹{Math.abs(owedToYou - youOwe).toLocaleString('en-IN')}</div></div>
+        </div>
+
+        {tab === 'dashboard' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 h-fit">
+              <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-emerald-500" /> Your Groups</div>
+              {groups.length === 0 && <p className="text-xs text-slate-400">No groups yet. Create one below!</p>}
+              {groups.map((g) => (
+                <button key={g.id} onClick={() => selectGroup(g.id)} className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${g.id === activeGroup?.id ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800'}`}>
+                  <div className="font-bold text-sm">{g.name}</div><div className="text-xs text-slate-500 font-mono">{g.groupType} • {g.inviteCode}</div>
+                </button>
+              ))}
+              <form onSubmit={createGrp} className="flex gap-2 pt-2">
+                <input value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} placeholder="New group name" className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs" />
+                <button type="submit" className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs cursor-pointer"><Plus className="w-4 h-4" /></button>
+              </form>
+              <form onSubmit={joinGrp} className="flex gap-2">
+                <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Invite code" className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono" />
+                <button type="submit" className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer">Join</button>
+              </form>
+            </div>
+            <div className="lg:col-span-2 space-y-5">
+              {activeGroup ? (<>
+                <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
+                    <div><h2 className="text-base sm:text-lg font-extrabold">{activeGroup.name}</h2><span className="text-xs font-mono text-slate-500">Invite: {activeGroup.inviteCode}</span></div>
+                    <button onClick={() => navigator.clipboard?.writeText(activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy</button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 my-4">
+                    {members.map((m) => {
+                      const nb = Number(balances[m.userId] ?? m.netBalance ?? 0);
+                      return (
+                        <div key={m.userId} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex sm:block items-center justify-between gap-2">
+                          <div className="min-w-0"><div className="text-xs font-bold truncate">{m.fullName}</div><div className="text-[11px] font-mono text-slate-400 truncate">{m.upiId || 'No UPI'}</div></div>
+                          <div className="flex items-center gap-2 sm:mt-1.5">
+                            <div className={`text-sm font-extrabold ${nb >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{nb >= 0 ? `+₹${nb.toFixed(2)}` : `-₹${Math.abs(nb).toFixed(2)}`}</div>
+                            {m.userId !== user.id && nb > 0 && (
+                              <button type="button" onClick={() => quickSettleMember(m, youOwe > 0 ? Math.min(youOwe, nb) : nb)} className="px-2 py-0.5 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold cursor-pointer">
+                                Pay
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <form onSubmit={addExpense} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] font-bold uppercase text-slate-400 mr-1">Split Mode:</span>
+                      {([
+                        { id: 'EQUAL', label: 'Equal (All)' },
+                        { id: 'TAG', label: 'Tag Member(s)' },
+                        { id: 'CUSTOM', label: 'Custom ₹' },
+                      ] as const).map((mode) => (
+                        <button
+                          key={mode.id}
+                          type="button"
+                          onClick={() => setSplitMode(mode.id)}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                            splitMode === mode.id
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {splitMode === 'TAG' && (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2">
+                        <div className="text-[11px] text-slate-400">Select who owes this expense (unselected members are untouched):</div>
+                        <div className="flex flex-wrap gap-2">
+                          {members.map((m) => {
+                            const selected = taggedIds.includes(m.userId);
+                            return (
+                              <button
+                                key={m.userId}
+                                type="button"
+                                onClick={() => toggleTagMember(m.userId)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                                  selected
+                                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                    : 'border-slate-300 dark:border-slate-700 text-slate-500'
+                                }`}
+                              >
+                                @{m.fullName}{m.userId === user.id ? ' (You)' : ''}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {splitMode === 'CUSTOM' && (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {members.map((m) => (
+                          <div key={m.userId} className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold truncate">{m.fullName}</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              placeholder="0.00"
+                              value={customAmts[m.userId] || ''}
+                              onChange={(e) => setCustomAmts((prev) => ({ ...prev, [m.userId]: e.target.value }))}
+                              className="w-24 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex flex-col sm:flex-row gap-2.5">
+                      <input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Expense title (e.g. Paid for Pranshu)" className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                      <input required type="number" min="1" step="0.01" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amount" className="sm:w-32 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                      <button type="submit" className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold cursor-pointer">
+                        {splitMode === 'EQUAL' ? '+ Split Equal' : splitMode === 'TAG' ? '+ Tag & Charge' : '+ Split Custom'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+                <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase text-slate-400">Expense Ledger</h3>
+                  {expenses.length === 0 && <p className="text-xs text-slate-400">No expenses recorded in this group yet.</p>}
+                  {expenses.map((ex) => (
+                    <div key={ex.id} className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{ex.title}</div>
+                        <div className="text-xs text-slate-500 truncate">
+                          Paid by {memberName((ex as any).paidByUserId, ex.paidByName)}
+                          {Array.isArray((ex as any).splits) && (ex as any).splits.length > 0 && (
+                            <> • For {(ex as any).splits.map((sp: any) => memberName(sp.userId)).join(', ')}</>
+                          )}
+                        </div>
+                      </div>
+                      <div className="font-extrabold shrink-0">₹{Number(ex.totalAmount).toLocaleString('en-IN')}</div>
+                    </div>
+                  ))}
+                </div>
+              </>) : <div className="bg-white dark:bg-slate-900 p-8 rounded-2xl border border-slate-200 dark:border-slate-800 text-center text-sm text-slate-400">Create or join a group on the left to start splitting expenses.</div>}
+            </div>
+          </div>
+        )}
+
+        {tab === 'settlements' && (
+          <div className="space-y-5">
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold">Initiate Zero-Custody UPI Payment</h2>
+                  <p className="text-xs text-slate-500">Generate a direct <code className="text-emerald-600 dark:text-emerald-400">upi://pay</code> QR link for a member in <b>{activeGroup?.name || 'your group'}</b></p>
+                </div>
+              </div>
+
+              {activeGroup && otherMembers.length > 0 ? (
+                <form onSubmit={startSettlement} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                  <select
+                    value={stlPayeeId || otherMembers[0]?.userId || ''}
+                    onChange={(e) => {
+                      const uid = e.target.value;
+                      setStlPayeeId(uid);
+                      const targetBal = Number(balances[uid] ?? 0);
+                      if (targetBal > 0 && !stlAmount) {
+                        setStlAmount((youOwe > 0 ? Math.min(youOwe, targetBal) : targetBal).toFixed(2));
+                      }
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  >
+                    {otherMembers.map((m) => (
+                      <option key={m.userId} value={m.userId}>
+                        Pay {m.fullName} ({m.upiId || 'No UPI'})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    required
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    value={stlAmount}
+                    onChange={(e) => setStlAmount(e.target.value)}
+                    placeholder="₹ Amount to settle"
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  />
+                  <button type="submit" className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer">
+                    <Send className="w-4 h-4" /> Generate UPI QR
+                  </button>
+                </form>
+              ) : (
+                <p className="text-xs text-slate-400">Select a group with at least one other member to initiate a UPI settlement.</p>
+              )}
+            </div>
+
+            <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <h2 className="text-base sm:text-lg font-extrabold">Settlement Ledger & Pending Verifications</h2>
+              {settlements.length === 0 && <p className="text-xs text-slate-400">No settlements initiated in this group yet.</p>}
+              {settlements.map((s) => (
+                <div key={s.id} className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-sm">
+                        {memberName(s.payerId, s.payerName)} → {memberName(s.payeeId, s.payeeName)}{' '}
+                        <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">₹{Number(s.amount).toLocaleString('en-IN')}</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200/80 dark:bg-slate-800">{s.status}</span>
+                    </div>
+                    <div className="text-xs text-slate-500 break-all">
+                      {s.groupName || activeGroup?.name} • <span className="font-mono">{s.payeeUpiId}</span>
+                      {s.utrReference && <span className="block sm:inline font-mono text-emerald-600 dark:text-emerald-400"> • UTR: {s.utrReference}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    {(s.status === 'PENDING' || s.status === 'INITIATED') && s.payerId === user.id && (
+                      <button onClick={() => setActivePayStl(s)} className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                        <QrCode className="w-3.5 h-3.5" /> Pay UPI
+                      </button>
+                    )}
+                    {(s.status === 'CONFIRMATION_PENDING' || s.status === 'PAYMENT_CLAIMED') && s.payeeId === user.id && (
+                      <>
+                        <button onClick={() => verifyStl(s.id, true)} className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                          <Check className="w-3.5 h-3.5" /> Verify
+                        </button>
+                        <button onClick={() => verifyStl(s.id, false)} className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                          <X className="w-3.5 h-3.5" /> Reject
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'notifications' && (
+          <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 max-w-3xl">
+            <h2 className="text-lg font-extrabold">Notifications</h2>
+            {notifs.length === 0 && <p className="text-xs text-slate-400">No notifications yet.</p>}
+            {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(syncAll)} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
+          </div>
+        )}
+        {tab === 'settings' && <SettingsSupportView user={user} />}
+        {tab === 'developer' && <DeveloperReleaseView />}
+      </main>
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 py-1.5 px-1">
+        {navItems.map(({ id, short, icon: Icon }) => (
+          <button key={id} onClick={() => setTab(id)} className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer ${tab === id ? 'text-emerald-400' : 'text-slate-400'}`}>
+            <Icon className="w-4 h-4 mb-0.5" /><span>{short}</span>
+            {id === 'notifications' && unreadCount > 0 && <span className="absolute top-1 right-5 w-2 h-2 rounded-full bg-emerald-400" />}
+          </button>
+        ))}
+      </nav>
+      {activePayStl && <UpiSettlementModal settlement={activePayStl} onClose={() => setActivePayStl(null)} onClaimUtr={claimUtr} />}
+    </div>
+  );
+}
+export default App;
