@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { ShieldCheck, ArrowRight, Sparkles, AlertCircle, Clock, RotateCcw, KeyRound, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Sparkles, AlertCircle, Clock, RotateCcw, KeyRound, CheckCircle2, Eye, EyeOff } from 'lucide-react';
 import { SplitLedgerLogo } from './SplitLedgerLogo';
 import { ThemeToggle } from './ThemeToggle';
 import { api, setToken } from '../api/splitledgerApi';
@@ -16,6 +16,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   const [upiId, setUpiId] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -39,6 +40,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
 
   const switchMode = (next: 'login' | 'register' | 'forgot') => {
     setMode(next);
+    setShowPassword(false);
     setStep('form');
     setSecondsLeft(0);
     setOtp('');
@@ -208,15 +210,25 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                     placeholder="••••••"
                     className="w-full text-center tracking-[0.5em] font-mono text-2xl font-bold py-3 rounded-xl border border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30"
                   />
-                  <input
-                    type="password"
-                    minLength={8}
-                    required
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="New Password (min 8 chars)"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      minLength={8}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="New Password (min 8 chars)"
+                      className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               )
             ) : step === 'form' ? (
@@ -247,14 +259,24 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                   placeholder="Email"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
                 />
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password"
+                    className="w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </>
             ) : (
               <div className="space-y-2">
