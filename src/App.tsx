@@ -296,10 +296,10 @@ export function App() {
   const logout = () => { clearToken(); setAuthed(false); };
 
   const navItems = [
+    { id: 'profile', label: 'My Profile', short: 'Profile', icon: UserCircle },
     { id: 'dashboard', label: 'Dashboard & Groups', short: 'Groups', icon: LayoutDashboard },
     { id: 'settlements', label: 'UPI Settlements', short: 'UPI Pay', icon: ArrowLeftRight },
     { id: 'notifications', label: `Notifications${unreadCount ? ` (${unreadCount})` : ''}`, short: 'Alerts', icon: Bell },
-    { id: 'profile', label: 'My Profile', short: 'Profile', icon: UserCircle },
     { id: 'settings', label: 'Settings & Support', short: 'Settings', icon: Settings },
     { id: 'developer', label: 'Developer & Releases', short: 'Dev', icon: Code2 },
   ] as const;
@@ -327,7 +327,10 @@ export function App() {
       </aside>
       <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-6xl w-full mx-auto">
         <div className="hidden lg:flex items-center justify-between mb-6">
-          <div><div className="text-xs font-semibold text-slate-400">Live Connected • {user.upiId}</div><h1 className="text-xl font-extrabold">{user.fullName}</h1></div>
+          <button type="button" onClick={() => setTab('profile')} className="text-left group cursor-pointer">
+            <div className="text-xs font-semibold text-slate-400 group-hover:text-emerald-500 transition">Live Connected • {user.upiId}</div>
+            <h1 className="text-xl font-extrabold group-hover:text-emerald-500 transition flex items-center gap-2">{user.fullName} <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Profile</span></h1>
+          </button>
           <div className="flex items-center gap-2.5">
             <button onClick={() => syncAll()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"><RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? "animate-spin" : ""}`} /> Sync</button>
             <ThemeToggle dark={dark} onToggle={() => setDark(!dark)} />
