@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/splitledgerApi';
 
-const OTP_TTL_SECONDS = 300;
+const OTP_TTL_SECONDS = 120;
 
 export function ProfileView({
   user,

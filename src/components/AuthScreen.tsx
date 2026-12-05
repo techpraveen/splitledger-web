@@ -4,7 +4,7 @@ import { SplitLedgerLogo } from './SplitLedgerLogo';
 import { ThemeToggle } from './ThemeToggle';
 import { api, setToken } from '../api/splitledgerApi';
 
-const OTP_TTL_SECONDS = 300;
+const OTP_TTL_SECONDS = 120;
 
 export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   onAuthenticated: () => void; dark: boolean; onToggleDark: () => void;
