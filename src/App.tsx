@@ -649,7 +649,7 @@ export function App() {
           </div>
         )}
         {tab === 'profile' && <ProfileView user={user} onProfileUpdated={() => syncAll()} />}
-        {tab === 'settings' && <SettingsSupportView user={user} dark={dark} onToggleDark={() => setDark(!dark)} onOpenProfile={() => setTab('profile')} />}
+        {tab === 'settings' && <SettingsSupportView dark={dark} onToggleDark={() => setDark(!dark)} />}
         {tab === 'developer' && <DeveloperReleaseView />}
       </main>
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-6 py-1.5 px-1">
