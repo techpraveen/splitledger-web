@@ -1,5 +1,21 @@
 import { useState, useEffect, useRef } from 'react';
-import { UserCircle, Mail, Wallet, KeyRound, Clock, RotateCcw, CheckCircle2, AlertCircle, Eye, EyeOff, Save, Send } from 'lucide-react';
+import {
+  UserCircle,
+  Mail,
+  Wallet,
+  KeyRound,
+  Clock,
+  RotateCcw,
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  EyeOff,
+  Save,
+  Send,
+  Pencil,
+  X,
+  ShieldCheck,
+} from 'lucide-react';
 import { api } from '../api/splitledgerApi';
 
 const OTP_TTL_SECONDS = 300;
@@ -11,12 +27,14 @@ export function ProfileView({
   user: { id: string; fullName: string; email: string; upiId: string };
   onProfileUpdated: () => Promise<void> | void;
 }) {
+  const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [fullName, setFullName] = useState(user.fullName || '');
   const [upiId, setUpiId] = useState(user.upiId || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
 
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [otp, setOtp] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -46,6 +64,28 @@ export function ProfileView({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const initials = (user.fullName || 'U')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
+
+  const startEditingProfile = () => {
+    setFullName(user.fullName || '');
+    setUpiId(user.upiId || '');
+    setProfileErr('');
+    setProfileMsg('');
+    setIsEditingProfile(true);
+  };
+
+  const cancelEditingProfile = () => {
+    setFullName(user.fullName || '');
+    setUpiId(user.upiId || '');
+    setProfileErr('');
+    setIsEditingProfile(false);
+  };
+
   const savePersonalInfo = async (e: React.FormEvent) => {
     e.preventDefault();
     setProfileErr('');
@@ -54,6 +94,7 @@ export function ProfileView({
     try {
       await api.updateProfile({ fullName: fullName.trim(), upiId: upiId.trim() });
       await onProfileUpdated();
+      setIsEditingProfile(false);
       setProfileMsg('Profile details updated successfully.');
     } catch (ex: any) {
       setProfileErr(ex.message || 'Could not update profile');
@@ -82,6 +123,16 @@ export function ProfileView({
     }
   };
 
+  const cancelPasswordChange = () => {
+    setIsChangingPassword(false);
+    setOtpSent(false);
+    setOtp('');
+    setNewPassword('');
+    setShowPassword(false);
+    setSecondsLeft(0);
+    setPwdErr('');
+  };
+
   const submitPasswordUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (pwdLockRef.current) return;
@@ -97,7 +148,9 @@ export function ProfileView({
       });
       setOtp('');
       setNewPassword('');
+      setShowPassword(false);
       setOtpSent(false);
+      setIsChangingPassword(false);
       setSecondsLeft(0);
       setPwdMsg(res.message || 'Password updated successfully.');
     } catch (ex: any) {
@@ -110,102 +163,179 @@ export function ProfileView({
 
   return (
     <div className="max-w-3xl space-y-6">
-      <div>
-        <h2 className="text-lg font-extrabold flex items-center gap-2">
-          <UserCircle className="w-5 h-5 text-emerald-500" /> My Profile & Security
-        </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
-          Manage your display name, direct UPI receiving handle, and OTP-verified password.
-        </p>
+      {/* Top Profile Header Bar with Separate Edit Option */}
+      <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-sm">
+            {initials || <UserCircle className="w-6 h-6" />}
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-base sm:text-lg font-extrabold truncate">{user.fullName}</h2>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-semibold">
+                <ShieldCheck className="w-3 h-3" /> Verified
+              </span>
+            </div>
+            <p className="text-xs text-slate-400 truncate">{user.email}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          {!isEditingProfile ? (
+            <button
+              type="button"
+              onClick={startEditingProfile}
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" /> Edit Profile
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={cancelEditingProfile}
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" /> Cancel Edit
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Personal Info Card */}
-      <form
-        onSubmit={savePersonalInfo}
-        className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4"
-      >
-        <div className="text-xs font-bold uppercase text-slate-500 tracking-wider">Personal & UPI Details</div>
+      {profileErr && (
+        <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" /> {profileErr}
+        </div>
+      )}
+      {profileMsg && (
+        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" /> {profileMsg}
+        </div>
+      )}
 
-        {profileErr && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0" /> {profileErr}
+      {/* Personal Info: Clean Read-Only View OR Edit Form */}
+      {!isEditingProfile ? (
+        <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+          <div className="text-xs font-bold uppercase text-slate-500 tracking-wider">Personal & UPI Details</div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
+              <div className="text-[11px] font-semibold text-slate-400 uppercase">Full Name</div>
+              <div className="text-sm font-bold mt-1 truncate">{user.fullName}</div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
+              <div className="text-[11px] font-semibold text-slate-400 uppercase flex items-center gap-1">
+                <Wallet className="w-3 h-3 text-emerald-500" /> Default UPI ID
+              </div>
+              <div className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-400 mt-1 truncate">
+                {user.upiId || 'Not set'}
+              </div>
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
+              <div className="text-[11px] font-semibold text-slate-400 uppercase flex items-center gap-1">
+                <Mail className="w-3 h-3 text-slate-400" /> Email Address
+              </div>
+              <div className="text-sm font-medium mt-1 truncate">{user.email}</div>
+            </div>
           </div>
-        )}
-        {profileMsg && (
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0" /> {profileMsg}
+        </div>
+      ) : (
+        <form
+          onSubmit={savePersonalInfo}
+          className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-emerald-500/40 space-y-4"
+        >
+          <div className="text-xs font-bold uppercase text-emerald-600 dark:text-emerald-400 tracking-wider">
+            Edit Personal & UPI Details
           </div>
-        )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Full Name</label>
-            <input
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Your full name"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Full Name</label>
+              <input
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Your full name"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                <Wallet className="w-3.5 h-3.5 text-emerald-500" /> Default UPI ID
+              </label>
+              <input
+                required
+                value={upiId}
+                onChange={(e) => setUpiId(e.target.value)}
+                placeholder="name@okicici"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              />
+            </div>
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-              <Wallet className="w-3.5 h-3.5 text-emerald-500" /> Default UPI ID
+              <Mail className="w-3.5 h-3.5 text-slate-400" /> Registered Email (Read-only)
             </label>
             <input
-              required
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="name@okicici"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+              disabled
+              value={user.email}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/60 text-slate-500 text-sm cursor-not-allowed"
             />
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-            <Mail className="w-3.5 h-3.5 text-slate-400" /> Registered Email (Verified)
-          </label>
-          <input
-            disabled
-            value={user.email}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/60 text-slate-500 text-sm cursor-not-allowed"
-          />
-        </div>
-
-        <div className="pt-1 flex justify-end">
-          <button
-            type="submit"
-            disabled={savingProfile}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
-          >
-            <Save className="w-4 h-4" /> {savingProfile ? 'Saving...' : 'Save Changes'}
-          </button>
-        </div>
-      </form>
-
-      {/* Password Update with OTP Card */}
-      <div className="bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
-            <KeyRound className="w-4 h-4 text-emerald-500" /> Update Password via Email OTP
-          </div>
-          {!otpSent && (
+          <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2">
             <button
               type="button"
-              disabled={pwdLoading}
-              onClick={sendPasswordOtp}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              onClick={cancelEditingProfile}
+              className="px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold cursor-pointer"
             >
-              <Send className="w-3.5 h-3.5" /> {pwdLoading ? 'Sending...' : 'Send OTP to Email'}
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <Save className="w-4 h-4" /> {savingProfile ? 'Saving...' : 'Save Changes'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Password & Security Section (Responsive on Mobile & Desktop) */}
+      <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-bold uppercase text-slate-500 tracking-wider flex items-center gap-1.5">
+              <KeyRound className="w-4 h-4 text-emerald-500 shrink-0" /> Password & Security
+            </div>
+            <p className="text-xs text-slate-400 mt-1 break-words">
+              Update your account password using a 6-digit OTP sent to <b>{user.email}</b>.
+            </p>
+          </div>
+
+          {!isChangingPassword ? (
+            <button
+              type="button"
+              onClick={() => {
+                setPwdErr('');
+                setPwdMsg('');
+                setIsChangingPassword(true);
+              }}
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-emerald-500 text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-emerald-500" /> Change Password
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={cancelPasswordChange}
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" /> Close
             </button>
           )}
         </div>
-
-        <p className="text-xs text-slate-400">
-          For security, changing your password requires a 6-digit OTP sent to <b>{user.email}</b>.
-        </p>
 
         {pwdErr && (
           <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
@@ -218,8 +348,22 @@ export function ProfileView({
           </div>
         )}
 
-        {otpSent && (
-          <form onSubmit={submitPasswordUpdate} className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        {isChangingPassword && !otpSent && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs text-slate-500">Step 1: Request a 6-digit verification code.</span>
+            <button
+              type="button"
+              disabled={pwdLoading}
+              onClick={sendPasswordOtp}
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+            >
+              <Send className="w-3.5 h-3.5" /> {pwdLoading ? 'Sending...' : 'Send OTP to Email'}
+            </button>
+          </div>
+        )}
+
+        {isChangingPassword && otpSent && (
+          <form onSubmit={submitPasswordUpdate} className="space-y-3.5 pt-3 border-t border-slate-100 dark:border-slate-800">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">6-Digit Email OTP</label>
@@ -261,8 +405,8 @@ export function ProfileView({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-3 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 text-xs">
                 {secondsLeft > 0 ? (
                   <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
                     <Clock className="w-3.5 h-3.5 text-emerald-500" />
@@ -284,7 +428,7 @@ export function ProfileView({
               <button
                 type="submit"
                 disabled={pwdLoading || secondsLeft === 0}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <KeyRound className="w-4 h-4" /> {pwdLoading ? 'Updating...' : 'Verify OTP & Update Password'}
               </button>
