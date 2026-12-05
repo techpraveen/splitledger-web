@@ -21,6 +21,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
+  const googleBtnRef = useRef<HTMLDivElement | null>(null);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
 
@@ -31,6 +32,51 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
     }, 1000);
     return () => window.clearInterval(id);
   }, [step, secondsLeft]);
+
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+    if (!clientId || step !== 'form' || mode === 'forgot') return;
+
+    const initGoogle = () => {
+      const g = (window as any).google;
+      if (!g?.accounts?.id || !googleBtnRef.current) return false;
+      g.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response: { credential?: string }) => {
+          if (!response?.credential) return;
+          setErr('');
+          setInfo('');
+          setLoading(true);
+          try {
+            const res = await api.googleLogin(response.credential);
+            const tok = (res as any)?.accessToken || (res as any)?.access_token || (res as any)?.token;
+            if (tok) setToken(tok);
+            onAuthenticated();
+          } catch (ex: any) {
+            setErr(ex.message || 'Google sign-in failed');
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = '';
+      g.accounts.id.renderButton(googleBtnRef.current, {
+        theme: dark ? 'filled_black' : 'outline',
+        size: 'large',
+        shape: 'pill',
+        text: 'continue_with',
+        width: 340,
+      });
+      return true;
+    };
+
+    if (!initGoogle()) {
+      const timer = window.setInterval(() => {
+        if (initGoogle()) window.clearInterval(timer);
+      }, 250);
+      return () => window.clearInterval(timer);
+    }
+  }, [step, mode, dark]);
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);
@@ -335,6 +381,20 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                 >
                   <RotateCcw className="w-3 h-3" /> Resend OTP
                 </button>
+              </div>
+            )}
+
+            {step === 'form' && mode !== 'forgot' && (
+              <div className="pt-2 space-y-2.5">
+                <div className="relative flex items-center justify-center">
+                  <div className="border-t border-slate-200 dark:border-slate-800 w-full" />
+                  <span className="bg-white dark:bg-slate-900 px-2.5 text-[11px] uppercase tracking-wider text-slate-400">
+                    or
+                  </span>
+                </div>
+                <div className="flex justify-center overflow-hidden">
+                  <div ref={googleBtnRef} />
+                </div>
               </div>
             )}
 
