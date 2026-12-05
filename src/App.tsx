@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send , UserCircle , CheckCheck } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send, UserCircle, CheckCheck, Sparkles, MessageCircle } from 'lucide-react';
 import { SplitLedgerLogo } from './components/SplitLedgerLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthScreen } from './components/AuthScreen';
@@ -21,6 +21,7 @@ export function App() {
   const loadSeqRef = useRef(0);
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [balances, setBalances] = useState<Record<string, number>>({});
+  const [simplifiedDebts, setSimplifiedDebts] = useState<Array<{ fromUserId: string; toUserId: string; amount: number }>>([]);
   const [settlements, setSettlements] = useState<SettlementItem[]>([]);
   const [notifs, setNotifs] = useState<AppNotificationItem[]>([]);
   const [activePayStl, setActivePayStl] = useState<SettlementItem | null>(null);
@@ -49,9 +50,10 @@ export function App() {
   const loadGroupData = useCallback(async (gid: string) => {
     if (!gid) return;
     const seq = ++loadSeqRef.current;
-    const [ex, bal, grpStl, pendingStl] = await Promise.all([
+    const [ex, bal, simp, grpStl, pendingStl] = await Promise.all([
       api.getExpenses(gid),
       api.getGroupBalances(gid).catch(() => []),
+      api.getSimplifiedDebts(gid).catch(() => []),
       api.getGroupSettlements(gid).catch(() => []),
       api.getSettlements().catch(() => []),
     ]);
@@ -60,6 +62,7 @@ export function App() {
     const bMap: Record<string, number> = {};
     (bal || []).forEach((b: any) => { bMap[b.userId] = Number(b.netBalance ?? 0); });
     setBalances(bMap);
+    setSimplifiedDebts((simp || []).map((d: any) => ({ ...d, amount: Number(d.amount ?? 0) })));
 
     const merged = new Map<string, any>();
     [...(grpStl || []), ...(pendingStl || [])].forEach((item: any) => {
@@ -227,6 +230,16 @@ export function App() {
     } catch (ex: any) {
       setApiErr(ex.message);
     }
+  };
+
+  const shareDebtWhatsApp = (fromUid: string, toUid: string, amount: number) => {
+    const payer = memberName(fromUid);
+    const payeeMember = members.find((m) => m.userId === toUid);
+    const payee = payeeMember?.fullName || memberName(toUid);
+    const upi = payeeMember?.upiId || '';
+    const upiLink = upi ? `upi://pay?pa=${encodeURIComponent(upi)}&pn=${encodeURIComponent(payee)}&am=${amount.toFixed(2)}&cu=INR` : '';
+    const msg = `SplitLedger (${activeGroup?.name || 'Group'}): ${payer} owes ${payee} ₹${amount.toFixed(2)}${upi ? ` (UPI: ${upi})` : ''}.${upiLink ? `\nPay directly: ${upiLink}` : ''}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
   };
 
   const quickSettleMember = (m: any, defaultAmt: number) => {
@@ -480,6 +493,51 @@ export function App() {
                       );
                     })}
                   </div>
+
+                  {simplifiedDebts.length > 0 && (
+                    <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-slate-500/5 border border-emerald-500/30 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                          <Sparkles className="w-3.5 h-3.5" /> Smart Simplify Debts ({simplifiedDebts.length} optimal transfer{simplifiedDebts.length > 1 ? 's' : ''})
+                        </div>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Min-Cash-Flow</span>
+                      </div>
+                      <div className="space-y-2">
+                        {simplifiedDebts.map((d, idx) => {
+                          const payeeMember = members.find((m) => m.userId === d.toUserId);
+                          return (
+                            <div key={`${d.fromUserId}-${d.toUserId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/80 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 text-xs">
+                              <div className="min-w-0">
+                                <span className="font-bold">{d.fromUserId === user.id ? 'You' : memberName(d.fromUserId)}</span>
+                                <span className="text-slate-400 mx-1.5">→</span>
+                                <span className="font-bold">{d.toUserId === user.id ? 'You' : memberName(d.toUserId)}</span>
+                                <span className="ml-2 font-extrabold text-emerald-600 dark:text-emerald-400">₹{d.amount.toFixed(2)}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                {d.fromUserId === user.id && payeeMember && (
+                                  <button
+                                    type="button"
+                                    onClick={() => quickSettleMember(payeeMember, d.amount)}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    Pay UPI
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => shareDebtWhatsApp(d.fromUserId, d.toUserId, d.amount)}
+                                  title="Share UPI reminder on WhatsApp"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-600/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-[11px] font-semibold hover:bg-teal-600/25 cursor-pointer"
+                                >
+                                  <MessageCircle className="w-3 h-3" /> WhatsApp
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   <form onSubmit={addExpense} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex flex-wrap items-center gap-1.5">

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, QrCode, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { X, QrCode, ExternalLink, CheckCircle2, MessageCircle } from 'lucide-react';
 import { type SettlementItem } from '../data/mockSplitLedger';
 
 export function UpiSettlementModal({ settlement, onClose, onClaimUtr }: {
@@ -7,6 +7,8 @@ export function UpiSettlementModal({ settlement, onClose, onClaimUtr }: {
 }) {
   const [utr, setUtr] = useState('');
   const upiUri = `upi://pay?pa=${encodeURIComponent(settlement.payeeUpiId)}&pn=${encodeURIComponent(settlement.payeeName)}&am=${settlement.amount.toFixed(2)}&cu=INR`;
+  const waText = `Hi ${settlement.payeeName}, settling ₹${settlement.amount.toFixed(2)} on SplitLedger via UPI (${settlement.payeeUpiId}).\nPay link: ${upiUri}`;
+  const waUrl = `https://wa.me/?text=${encodeURIComponent(waText)}`;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
@@ -28,9 +30,14 @@ export function UpiSettlementModal({ settlement, onClose, onClaimUtr }: {
               <rect x="42" y="10" width="16" height="10" /><rect x="12" y="44" width="16" height="10" /><rect x="70" y="44" width="22" height="10" /><rect x="44" y="70" width="24" height="20" />
             </svg>
           </div>
-          <a href={upiUri} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2 rounded-xl">
-            Open UPI App <ExternalLink className="w-3.5 h-3.5" />
-          </a>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+            <a href={upiUri} className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2 rounded-xl">
+              Open UPI App <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a href={waUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-700 dark:text-teal-300 bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-3.5 py-2 rounded-xl">
+              <MessageCircle className="w-3.5 h-3.5" /> Share on WhatsApp
+            </a>
+          </div>
         </div>
         <form onSubmit={(e) => { e.preventDefault(); if (utr.trim()) { onClaimUtr(settlement.id, utr.trim()); onClose(); } }} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
           <input required value={utr} onChange={(e) => setUtr(e.target.value)} placeholder="Enter 12-digit UPI UTR Reference" className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 font-mono text-sm" />

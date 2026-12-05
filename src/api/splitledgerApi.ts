@@ -27,6 +27,7 @@ export const api = {
     req('/auth/register/initiate', { method: 'POST', body: JSON.stringify(body) }),
   verifyOtp: (body: { email: string; otp: string }) =>
     req<{ accessToken: string }>('/auth/register/verify', { method: 'POST', body: JSON.stringify(body) }),
+  googleLogin: (idToken: string) => req<any>('/auth/google', { method: 'POST', body: JSON.stringify({ idToken }) }),
   login: (body: { email: string; password: string }) =>
     req<{ accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   forgotPasswordInit: (body: { email: string }) =>
@@ -49,6 +50,7 @@ export const api = {
     req<any>('/groups/join', { method: 'POST', body: JSON.stringify({ inviteCode }) }),
   getExpenses: (groupId: string) => req<any[]>(`/expenses/group/${groupId}`),
   getGroupBalances: (groupId: string) => req<any[]>(`/settlements/group/${groupId}/balances`),
+  getSimplifiedDebts: (groupId: string) => req<any[]>(`/settlements/group/${groupId}/simplified`),
   createExpense: (body: any) => req<any>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
   getSettlements: () => req<any[]>('/settlements/pending-verifications'),
   getGroupSettlements: (groupId: string) => req<any[]>(`/settlements/group/${groupId}`),
