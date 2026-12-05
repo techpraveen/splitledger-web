@@ -5,6 +5,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { AuthScreen } from './components/AuthScreen';
 import { UpiSettlementModal } from './components/UpiSettlementModal';
 import { SettingsSupportView } from './components/SettingsSupportView';
+import { ProfileView } from './components/ProfileView';
 import { DeveloperReleaseView } from './components/DeveloperReleaseView';
 import { INITIAL_USER, type UserProfile, type GroupItem, type ExpenseItem, type SettlementItem, type AppNotificationItem } from './data/mockSplitLedger';
 import { api, getToken, clearToken } from './api/splitledgerApi';
@@ -13,7 +14,7 @@ export function App() {
   const [dark, setDark] = useState(() => localStorage.getItem('sl-theme') === 'dark');
   const [authed, setAuthed] = useState(() => Boolean(getToken()));
   const [user, setUser] = useState<UserProfile>(INITIAL_USER);
-  const [tab, setTab] = useState<'dashboard' | 'settlements' | 'notifications' | 'settings' | 'developer'>('dashboard');
+  const [tab, setTab] = useState<'dashboard' | 'settlements' | 'notifications' | 'profile' | 'settings' | 'developer'>('dashboard');
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
   const selectedGroupRef = useRef('');
@@ -298,6 +299,7 @@ export function App() {
     { id: 'dashboard', label: 'Dashboard & Groups', short: 'Groups', icon: LayoutDashboard },
     { id: 'settlements', label: 'UPI Settlements', short: 'UPI Pay', icon: ArrowLeftRight },
     { id: 'notifications', label: `Notifications${unreadCount ? ` (${unreadCount})` : ''}`, short: 'Alerts', icon: Bell },
+    { id: 'profile', label: 'My Profile', short: 'Profile', icon: UserCircle },
     { id: 'settings', label: 'Settings & Support', short: 'Settings', icon: Settings },
     { id: 'developer', label: 'Developer & Releases', short: 'Dev', icon: Code2 },
   ] as const;
@@ -643,10 +645,11 @@ export function App() {
             {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(syncAll)} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
           </div>
         )}
+        {tab === 'profile' && <ProfileView user={user} onProfileUpdated={() => syncAll()} />}
         {tab === 'settings' && <SettingsSupportView user={user} />}
         {tab === 'developer' && <DeveloperReleaseView />}
       </main>
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 py-1.5 px-1">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-6 py-1.5 px-1">
         {navItems.map(({ id, short, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)} className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold cursor-pointer ${tab === id ? 'text-emerald-400' : 'text-slate-400'}`}>
             <Icon className="w-4 h-4 mb-0.5" /><span>{short}</span>

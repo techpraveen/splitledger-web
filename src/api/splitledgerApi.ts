@@ -34,6 +34,8 @@ export const api = {
   forgotPasswordReset: (body: { email: string; otp: string; newPassword: string }) =>
     req<{ message: string }>('/auth/forgot-password/reset', { method: 'POST', body: JSON.stringify(body) }),
   me: () => req<{ id: string; fullName: string; email: string; upiId: string }>('/users/me'),
+  updateProfile: (body: { fullName: string; upiId: string }) =>
+    req<{ id: string; fullName: string; email: string; upiId: string }>('/users/me', { method: 'PATCH', body: JSON.stringify(body) }),
   updateUpi: (upiId: string) =>
     req('/users/me/upi', { method: 'PATCH', body: JSON.stringify({ upiId }) }),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
