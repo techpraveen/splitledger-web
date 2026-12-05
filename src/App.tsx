@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send , UserCircle } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send , UserCircle , CheckCheck } from 'lucide-react';
 import { SplitLedgerLogo } from './components/SplitLedgerLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthScreen } from './components/AuthScreen';
@@ -303,6 +303,17 @@ export function App() {
     { id: 'settings', label: 'Settings & Support', short: 'Settings', icon: Settings },
     { id: 'developer', label: 'Developer & Releases', short: 'Dev', icon: Code2 },
   ] as const;
+
+  const markAllNotificationsRead = async () => {
+    const unread = notifs.filter((n) => !n.read);
+    if (unread.length === 0) return;
+    try {
+      await Promise.all(unread.map((n) => api.markNotificationRead(n.id)));
+      await syncAll();
+    } catch (ex: any) {
+      setApiErr(ex.message);
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 transition-colors pb-20 lg:pb-0">
@@ -660,7 +671,18 @@ export function App() {
 
         {tab === 'notifications' && (
           <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 max-w-3xl">
-            <h2 className="text-lg font-extrabold">Notifications</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
+              <h2 className="text-lg font-extrabold">Notifications</h2>
+              {unreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={markAllNotificationsRead}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition cursor-pointer"
+                >
+                  <CheckCheck className="w-3.5 h-3.5" /> Mark all as read ({unreadCount})
+                </button>
+              )}
+            </div>
             {notifs.length === 0 && <p className="text-xs text-slate-400">No notifications yet.</p>}
             {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(syncAll)} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
           </div>
