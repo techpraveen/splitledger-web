@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SplitLedger — System Design &amp; LLD Architecture Explorer</title>
+  <link rel="stylesheet" href="architecture.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-badge">SL</div>
+      <div>
+        <h1>SplitLedger — Full System Design &amp; LLD Architecture</h1>
+        <p>Java 21 • Spring Boot Microservices • React/Vite TS • RS256 JWT • Redis • Kafka • MySQL • Zero-Custody UPI</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <input id="archSearch" type="search" placeholder="Filter services, Redis keys, Kafka topics, security..." />
+      <button id="themeBtn" type="button">Toggle Light/Dark</button>
+    </div>
+  </header>
+
+  <nav class="tab-bar" role="tablist">
+    <button class="tab-btn active" data-tab="overview">1. High-Level &amp; Microservices Topology</button>
+    <button class="tab-btn" data-tab="security">2. Security, Auth, OTP &amp; Google OAuth</button>
+    <button class="tab-btn" data-tab="lld">3. LLD: DB Schemas, Redis Keys &amp; Kafka</button>
+    <button class="tab-btn" data-tab="flows">4. End-to-End Sequence Flows</button>
+    <button class="tab-btn" data-tab="changelog">5. Build Progression (Start → Now)</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: MICROSERVICES & HLD TOPOLOGY -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="section-intro">
+        <h2>Distributed Microservices &amp; Client Architecture</h2>
+        <p>Click any architectural node below to inspect its responsibilities, internal classes, ports, API contracts, and failure-handling safeguards.</p>
+      </div>
+
+      <div class="architecture-grid">
+        <div class="arch-diagram" id="diagramCanvas">
+          <div class="tier-label">Client &amp; Edge Layer</div>
+          <div class="node-row">
+            <article class="arch-node selected" data-node="frontend">
+              <span class="badge emerald">React 19 + Vite TS</span>
+              <h3>splitledger-web (UI)</h3>
+              <p>Mobile-first SPA, Smart Simplify SVG Graph, 256×256 Canvas Avatar Compressor, 2-min OTP Countdown, 5-min Idle Guard</p>
+            </article>
+            <article class="arch-node" data-node="gateway">
+              <span class="badge sky">Edge Router &amp; CORS</span>
+              <h3>API Gateway</h3>
+              <p>Single ingress, CORS policy enforcement, JWT pre-validation, `/api/v1/**` path routing, rate-limit headers</p>
+            </article>
+          </div>
+
+          <div class="connector-down">▼ REST / JSON (Authorization: Bearer RS256 JWT) ▼</div>
+
+          <div class="tier-label">Core Spring Boot 4 / Java 21 Microservices</div>
+          <div class="node-row four-col">
+            <article class="arch-node" data-node="auth">
+              <span class="badge violet">Identity &amp; Groups</span>
+              <h3>auth-user-service</h3>
+              <p>Signup/Reset 6-digit OTP, Google OAuth2 ID Token Verifier, RS256 KeyPair Signer, Profile &amp; `MEDIUMTEXT` Avatar, Groups &amp; Invite Codes</p>
+            </article>
+            <article class="arch-node" data-node="expense">
+              <span class="badge amber">Ledger Engine</span>
+              <h3>expense-ledger-service</h3>
+              <p>Multi-mode splits (Equal, Exact, Percentage, Shares), BigDecimal rounding reconciliation, Net Balance &amp; Min-Cash-Flow Debt Simplifier</p>
+            </article>
+            <article class="arch-node" data-node="settlement">
+              <span class="badge emerald">Zero-Custody UPI</span>
+              <h3>settlement-wallet-service</h3>
+              <p>Dynamic `upi://pay` deep links &amp; QR payloads, 12-digit UTR submission, idempotency locks, payer/payee confirmation state machine</p>
+            </article>
+            <article class="arch-node" data-node="notification">
+              <span class="badge rose">Async Events &amp; Mail</span>
+              <h3>notification-analytics-service</h3>
+              <p>Kafka consumer (`common-events`), Gmail SMTP alerts (OTP, UTR submitted, settlement verified), in-app notification feed &amp; Support email dispatch</p>
+            </article>
+          </div>
+
+          <div class="connector-down">▼ JDBC / Flyway • Lettuce Redis • Apache Kafka (`common-events`) ▼</div>
+
+          <div class="tier-label">State, Caching, Messaging &amp; Infrastructure Layer</div>
+          <div class="node-row three-col">
+            <article class="arch-node" data-node="mysql">
+              <span class="badge sky">ACID Persistence</span>
+              <h3>MySQL 8 + Flyway</h3>
+              <p>Versioned migrations (`V1__create_auth_tables.sql`, `V2__add_user_avatar_url.sql`), `Asia/Kolkata` timezone, Hibernate schema validation</p>
+            </article>
+            <article class="arch-node" data-node="redis">
+              <span class="badge rose">Ephemeral TTL &amp; Guards</span>
+              <h3>Redis Cache &amp; Locks</h3>
+              <p>120s OTP state (`reg:pending:*`, `pwdreset:pending:*`), OTP rate-limiting (`otp:rate:*`), attempt counters &amp; distributed idempotency locks</p>
+            </article>
+            <article class="arch-node" data-node="kafka">
+              <span class="badge amber">Event Backbone</span>
+              <h3>Apache Kafka</h3>
+              <p>Shared `common-events` DTOs, decoupled domain events (`EXPENSE_CREATED`, `SETTLEMENT_SUBMITTED`, `USER_REGISTERED`)</p>
+            </article>
+          </div>
+        </div>
+
+        <aside class="inspector-panel" id="nodeInspector">
+          <!-- Populated dynamically by architecture.js -->
+        </aside>
+      </div>
+    </section>
+
+    <!-- TAB 2: SECURITY & AUTH ARCHITECTURE -->
+    <section id="tab-security" class="tab-panel">
+      <div class="section-intro">
+        <h2>End-to-End Security &amp; Threat Mitigation Matrix</h2>
+        <p>Every authentication, session, authorization, and payment integrity control engineered into SplitLedger.</p>
+      </div>
+      <div class="card-grid" id="securityCards"></div>
+    </section>
+
+    <!-- TAB 3: LLD SCHEMAS, REDIS KEYS & KAFKA -->
+    <section id="tab-lld" class="tab-panel">
+      <div class="section-intro">
+        <h2>Low-Level Design: Database Tables, Redis Keyspace &amp; Kafka Topics</h2>
+        <p>Exact entities, Flyway SQL migrations, Redis TTL keys, and cross-service event contracts.</p>
+      </div>
+      <div class="lld-split" id="lldContainer"></div>
+    </section>
+
+    <!-- TAB 4: INTERACTIVE SEQUENCE FLOWS -->
+    <section id="tab-flows" class="tab-panel">
+      <div class="section-intro">
+        <h2>Interactive Step-by-Step Request &amp; Event Lifecycles</h2>
+        <p>Select a critical workflow to trace every hop across React, API Gateway, Spring Services, Redis, MySQL, Kafka, and Gmail SMTP.</p>
+      </div>
+      <div class="flow-selector" id="flowSelector"></div>
+      <div class="flow-timeline" id="flowTimeline"></div>
+    </section>
+
+    <!-- TAB 5: BUILD PROGRESSION -->
+    <section id="tab-changelog" class="tab-panel">
+      <div class="section-intro">
+        <h2>Engineering Build Progression (From Foundation to Current State)</h2>
+        <p>Chronological record of every architectural milestone, bug fix, security hardening, and UI enhancement completed so far.</p>
+      </div>
+      <div class="timeline-list" id="changelogList"></div>
+    </section>
+  </main>
+
+  <script src="architecture.js"></script>
+</body>
+</html>
