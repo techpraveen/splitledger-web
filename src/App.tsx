@@ -37,6 +37,7 @@ export function App() {
   const [joinCode, setJoinCode] = useState('');
   const [apiErr, setApiErr] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [showGroupSetup, setShowGroupSetup] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -239,6 +240,7 @@ export function App() {
     try {
       const g = await api.createGroup({ name: newGroupName.trim(), groupType: 'TRIP' });
       setNewGroupName('');
+      setShowGroupSetup(false);
       if (g?.id) {
         selectedGroupRef.current = g.id;
         setSelectedGroupId(g.id);
@@ -253,6 +255,7 @@ export function App() {
     try {
       const g = await api.joinGroup(joinCode.trim());
       setJoinCode('');
+      setShowGroupSetup(false);
       if (g?.id) {
         selectedGroupRef.current = g.id;
         setSelectedGroupId(g.id);
@@ -335,24 +338,88 @@ export function App() {
           <div className="bg-gradient-to-br from-slate-900 to-emerald-950 border border-emerald-500/20 text-white p-3 sm:p-5 rounded-2xl"><div className="text-[10px] sm:text-xs font-semibold text-emerald-200/70 uppercase truncate">Net</div><div className="text-base sm:text-2xl font-extrabold text-emerald-400 mt-0.5">{owedToYou - youOwe >= 0 ? '+' : '-'}₹{Math.abs(owedToYou - youOwe).toLocaleString('en-IN')}</div></div>
         </div>
 
-        {tab === 'dashboard' && (
+        {tab === 'dashboard' && showGroupSetup && (
+          <div className="max-w-2xl mx-auto space-y-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold">Create or Join a Group</h2>
+                <p className="text-xs text-slate-400">Start a new shared ledger or enter an invite code from a friend.</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGroupSetup(false)}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"
+              >
+                ← Back to Dashboard
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <form onSubmit={createGrp} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                  <Plus className="w-4 h-4 text-emerald-500" /> Create New Group
+                </div>
+                <p className="text-xs text-slate-400">Create a split group for flatmates, trips, or shared bills.</p>
+                <input
+                  required
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  placeholder="e.g., Room no 612 or Goa Trip"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
+                  Create Group
+                </button>
+              </form>
+              <form onSubmit={joinGrp} className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+                <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
+                  <Users className="w-4 h-4 text-emerald-500" /> Join via Invite Code
+                </div>
+                <p className="text-xs text-slate-400">Paste the group invite code shared by another member.</p>
+                <input
+                  required
+                  value={joinCode}
+                  onChange={(e) => setJoinCode(e.target.value)}
+                  placeholder="Enter invite code"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-mono"
+                />
+                <button type="submit" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer">
+                  Join Group
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {tab === 'dashboard' && !showGroupSetup && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 h-fit">
-              <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-emerald-500" /> Your Groups</div>
-              {groups.length === 0 && <p className="text-xs text-slate-400">No groups yet. Create one below!</p>}
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5"><Users className="w-3.5 h-3.5 text-emerald-500" /> Your Groups</div>
+                <button
+                  type="button"
+                  onClick={() => setShowGroupSetup(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-500 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> New / Join
+                </button>
+              </div>
+              {groups.length === 0 && (
+                <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
+                  <p className="text-xs text-slate-400">No groups yet.</p>
+                  <button
+                    type="button"
+                    onClick={() => setShowGroupSetup(true)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Create or Join Group
+                  </button>
+                </div>
+              )}
               {groups.map((g) => (
                 <button key={g.id} onClick={() => selectGroup(g.id)} className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${g.id === activeGroup?.id ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800'}`}>
                   <div className="font-bold text-sm">{g.name}</div><div className="text-xs text-slate-500 font-mono">{g.groupType} • {g.inviteCode}</div>
                 </button>
               ))}
-              <form onSubmit={createGrp} className="flex gap-2 pt-2">
-                <input value={newGroupName} onChange={(e) => setNewGroupName(e.target.value)} placeholder="New group name" className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs" />
-                <button type="submit" className="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs cursor-pointer"><Plus className="w-4 h-4" /></button>
-              </form>
-              <form onSubmit={joinGrp} className="flex gap-2">
-                <input value={joinCode} onChange={(e) => setJoinCode(e.target.value)} placeholder="Invite code" className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-xs font-mono" />
-                <button type="submit" className="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold cursor-pointer">Join</button>
-              </form>
             </div>
             <div className="lg:col-span-2 space-y-5">
               {activeGroup ? (<>
