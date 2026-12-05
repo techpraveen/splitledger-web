@@ -692,56 +692,43 @@ export function App() {
         {tab === 'settings' && <SettingsSupportView dark={dark} onToggleDark={() => setDark(!dark)} />}
         {tab === 'developer' && <DeveloperReleaseView />}
       </main>
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800 grid grid-cols-5 items-end py-1.5 px-1.5">
-        {(['profile', 'settlements', 'dashboard', 'notifications', 'settings'] as const).map((id) => {
-          const item = navItems.find((n) => n.id === id)!;
-          const Icon = item.icon;
-          const isCenter = id === 'dashboard';
-          const isActive = tab === id;
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/90 px-2 py-1.5">
+        <div className="grid grid-cols-5 items-center gap-1 max-w-md mx-auto">
+          {(['profile', 'settlements', 'dashboard', 'notifications', 'settings'] as const).map((id) => {
+            const item = navItems.find((n) => n.id === id)!;
+            const Icon = item.icon;
+            const isCenter = id === 'dashboard';
+            const isActive = tab === id;
 
-          if (isCenter) {
             return (
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className="relative flex flex-col items-center justify-center -mt-3 pb-1 cursor-pointer group"
+                className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-xl transition-all cursor-pointer ${
+                  isCenter
+                    ? isActive
+                      ? 'bg-emerald-600 text-white shadow-sm shadow-emerald-950'
+                      : 'bg-emerald-500/12 text-emerald-400 border border-emerald-500/30'
+                    : isActive
+                      ? 'text-emerald-400 bg-slate-900/80'
+                      : 'text-slate-400 hover:text-slate-200'
+                }`}
               >
-                <span
-                  className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg transition-all ${
-                    isActive
-                      ? 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-emerald-500/35 ring-2 ring-emerald-400/50 scale-105'
-                      : 'bg-slate-900 text-emerald-400 border border-emerald-500/35 shadow-black/40 group-hover:border-emerald-400'
-                  }`}
-                >
-                  <Icon className="w-5 h-5" />
+                <span className="relative inline-flex items-center justify-center mb-0.5">
+                  <Icon className="w-4 h-4" />
+                  {id === 'notifications' && unreadCount > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </span>
-                <span className={`text-[10px] font-bold mt-1 ${isActive ? 'text-emerald-400' : 'text-slate-300'}`}>
+                <span className="text-[10px] font-semibold leading-tight truncate max-w-full">
                   {item.short}
                 </span>
               </button>
             );
-          }
-
-          return (
-            <button
-              key={id}
-              onClick={() => setTab(id)}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-semibold cursor-pointer ${
-                isActive ? 'text-emerald-400' : 'text-slate-400'
-              }`}
-            >
-              <span className="relative inline-flex items-center justify-center mb-0.5">
-                <Icon className="w-4 h-4" />
-                {id === 'notifications' && unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center shadow-sm">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </span>
-              <span>{item.short}</span>
-            </button>
-          );
-        })}
+          })}
+        </div>
       </nav>
       {activePayStl && <UpiSettlementModal settlement={activePayStl} onClose={() => setActivePayStl(null)} onClaimUtr={claimUtr} />}
     </div>
