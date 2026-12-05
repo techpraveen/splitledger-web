@@ -34,11 +34,13 @@ export const api = {
     req<{ message: string }>('/auth/forgot-password/initiate', { method: 'POST', body: JSON.stringify(body) }),
   forgotPasswordReset: (body: { email: string; otp: string; newPassword: string }) =>
     req<{ message: string }>('/auth/forgot-password/reset', { method: 'POST', body: JSON.stringify(body) }),
-  me: () => req<{ id: string; fullName: string; email: string; upiId: string }>('/users/me'),
+  me: () => req<{ id: string; fullName: string; email: string; upiId: string; avatarUrl?: string | null }>('/users/me'),
   updateProfile: (body: { fullName: string; upiId: string }) =>
-    req<{ id: string; fullName: string; email: string; upiId: string }>('/users/me', { method: 'PATCH', body: JSON.stringify(body) }),
+    req<{ id: string; fullName: string; email: string; upiId: string; avatarUrl?: string | null }>('/users/me', { method: 'PATCH', body: JSON.stringify(body) }),
   updateUpi: (upiId: string) =>
     req('/users/me/upi', { method: 'PATCH', body: JSON.stringify({ upiId }) }),
+  deleteAccount: (password: string) =>
+    req('/users/me', { method: 'DELETE', body: JSON.stringify({ password }) }),
   changePassword: (body: { currentPassword: string; newPassword: string }) =>
     req('/users/change-password', { method: 'POST', body: JSON.stringify(body) }),
   sendSupport: (body: { category: string; subject: string; description: string }) =>

@@ -138,6 +138,66 @@ export function App() {
     try { await loadGroupData(gid); } catch {}
   };
 
+  // Resolves the group name & ID for a notification from payload fields, matching settlements, or known groups
+  const resolveNotificationGroup = (n: any): { groupId?: string; groupName?: string } => {
+    let groupId: string | undefined = n.groupId || n.group_id || n.targetGroupId || undefined;
+    let groupName: string | undefined = n.groupName || n.group_name || undefined;
+
+    if (!groupId && n.settlementId) {
+      const matchedStl = settlements.find((s) => s.id === n.settlementId);
+      if (matchedStl?.groupId) groupId = matchedStl.groupId;
+      if (!groupName && matchedStl?.groupName) groupName = matchedStl.groupName;
+    }
+
+    if (!groupName && groupId) {
+      groupName = groups.find((g) => g.id === groupId)?.name;
+    }
+
+    if (!groupId && groupName) {
+      const matchedGrp = groups.find((g) => g.name.toLowerCase() === groupName!.toLowerCase());
+      if (matchedGrp) groupId = matchedGrp.id;
+    }
+
+    if (!groupId && !groupName && groups.length > 0) {
+      const text = `${n.title || ''} ${n.message || ''}`.toLowerCase();
+      const byName = groups.find((g) => g.name && text.includes(g.name.toLowerCase()));
+      if (byName) {
+        groupId = byName.id;
+        groupName = byName.name;
+      }
+    }
+
+    return { groupId, groupName };
+  };
+
+  const handleNotificationClick = async (n: any) => {
+    const { groupId } = resolveNotificationGroup(n);
+    const isSettlementAlert = `${n.type || ''} ${n.title || ''}`.toLowerCase().includes('settlement');
+
+    try {
+      if (!n.read) {
+        await api.markNotificationRead(n.id);
+      }
+      if (groupId) {
+        setShowGroupSetup(false);
+        selectedGroupRef.current = groupId;
+        setSelectedGroupId(groupId);
+        setTaggedIds([]);
+        setCustomAmts({});
+        setStlPayeeId('');
+        setStlAmount('');
+        await syncAll(groupId);
+      } else {
+        await syncAll();
+      }
+      if (groupId || isSettlementAlert) {
+        setTab(isSettlementAlert ? 'settlements' : 'dashboard');
+      }
+    } catch (ex: any) {
+      setApiErr(ex.message);
+    }
+  };
+
   // Auto-signout after 5 minutes of complete inactivity (scrolling, typing, clicks, or touches keep session active)
   useEffect(() => {
     if (!user?.id) return;
@@ -478,9 +538,18 @@ export function App() {
       </aside>
       <main className="flex-1 p-4 sm:p-6 lg:p-10 max-w-6xl w-full mx-auto">
         <div className="hidden lg:flex items-center justify-between mb-6">
-          <button type="button" onClick={() => setTab('profile')} className="text-left group cursor-pointer">
-            <div className="text-xs font-semibold text-slate-400 group-hover:text-emerald-500 transition">Live Connected • {user.upiId}</div>
-            <h1 className="text-xl font-extrabold group-hover:text-emerald-500 transition flex items-center gap-2">{user.fullName} <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Profile</span></h1>
+          <button type="button" onClick={() => setTab('profile')} className="text-left group cursor-pointer flex items-center gap-3">
+            {user.avatarUrl ? (
+              <img src={user.avatarUrl} alt={user.fullName} className="w-10 h-10 rounded-full object-cover border-2 border-emerald-500/40 shrink-0" />
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0">
+                {(user.fullName || 'U').trim().split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('')}
+              </div>
+            )}
+            <div>
+              <div className="text-xs font-semibold text-slate-400 group-hover:text-emerald-500 transition">Live Connected • {user.upiId}</div>
+              <h1 className="text-xl font-extrabold group-hover:text-emerald-500 transition flex items-center gap-2">{user.fullName} <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">Profile</span></h1>
+            </div>
           </button>
           <div className="flex items-center gap-2.5">
             <button onClick={() => syncAll()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"><RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? "animate-spin" : ""}`} /> Sync</button>
@@ -648,7 +717,16 @@ export function App() {
                       const nb = Number(balances[m.userId] ?? m.netBalance ?? 0);
                       return (
                         <div key={m.userId} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 flex sm:block items-center justify-between gap-2">
-                          <div className="min-w-0"><div className="text-xs font-bold truncate">{m.fullName}</div><div className="text-[11px] font-mono text-slate-400 truncate">{m.upiId || 'No UPI'}</div></div>
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            {m.avatarUrl ? (
+                              <img src={m.avatarUrl} alt={m.fullName} className="w-8 h-8 rounded-full object-cover border border-emerald-500/30 shrink-0" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold text-[11px] flex items-center justify-center shrink-0">
+                                {(m.fullName || 'U').trim().split(/\s+/).slice(0, 2).map((p: string) => p[0]?.toUpperCase() || '').join('')}
+                              </div>
+                            )}
+                            <div className="min-w-0"><div className="text-xs font-bold truncate">{m.fullName}</div><div className="text-[11px] font-mono text-slate-400 truncate">{m.upiId || 'No UPI'}</div></div>
+                          </div>
                           <div className="flex items-center gap-2 sm:mt-1.5">
                             <div className={`text-sm font-extrabold ${nb >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>{nb >= 0 ? `+₹${nb.toFixed(2)}` : `-₹${Math.abs(nb).toFixed(2)}`}</div>
                             {m.userId !== user.id && nb > 0 && (
@@ -878,11 +956,34 @@ export function App() {
               )}
             </div>
             {notifs.length === 0 && <p className="text-xs text-slate-400">No notifications yet.</p>}
-            {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(() => syncAll())} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
+            {notifs.map((n) => {
+              const { groupId, groupName } = resolveNotificationGroup(n);
+              return (
+                <div
+                  key={n.id}
+                  onClick={() => handleNotificationClick(n)}
+                  className={`p-4 rounded-xl border transition cursor-pointer ${
+                    n.read
+                      ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 hover:border-emerald-500/40'
+                      : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 hover:border-emerald-500'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-bold text-sm">{n.title}</div>
+                    {(groupName || groupId) && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
+                        <Users className="w-3 h-3" /> {groupName ? `Group: ${groupName}` : 'Open Group'} →
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p>
+                </div>
+              );
+            })}
           </div>
         )}
         {tab === 'profile' && <ProfileView user={user} onProfileUpdated={() => syncAll()} />}
-        {tab === 'settings' && <SettingsSupportView dark={dark} onToggleDark={() => setDark(!dark)} />}
+        {tab === 'settings' && <SettingsSupportView dark={dark} onToggleDark={() => setDark(!dark)} onAccountDeleted={logout} />}
         {tab === 'developer' && <DeveloperReleaseView />}
       </main>
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur-md border-t border-slate-800/90 px-2 py-1.5">

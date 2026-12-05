@@ -15,6 +15,7 @@ import {
   Pencil,
   X,
   ShieldCheck,
+  Camera,
 } from 'lucide-react';
 import { api } from '../api/splitledgerApi';
 
@@ -24,12 +25,56 @@ export function ProfileView({
   user,
   onProfileUpdated,
 }: {
-  user: { id: string; fullName: string; email: string; upiId: string };
+  user: { id: string; fullName: string; email: string; upiId: string; avatarUrl?: string | null };
   onProfileUpdated: () => Promise<void> | void;
 }) {
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [fullName, setFullName] = useState(user.fullName || '');
   const [upiId, setUpiId] = useState(user.upiId || '');
+  const [avatarUrl, setAvatarUrl] = useState<string>(user.avatarUrl || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+
+  const compressAvatar = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onload = () => {
+        img.onload = () => {
+          const size = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return reject(new Error('Canvas unavailable'));
+          const minSide = Math.min(img.width, img.height);
+          const sx = (img.width - minSide) / 2;
+          const sy = (img.height - minSide) / 2;
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = () => reject(new Error('Invalid image file'));
+        img.src = reader.result as string;
+      };
+      reader.onerror = () => reject(new Error('Could not read selected file'));
+      reader.readAsDataURL(file);
+    });
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProfileErr('');
+    setUploadingAvatar(true);
+    try {
+      const compressed = await compressAvatar(file);
+      setAvatarUrl(compressed);
+    } catch (ex: any) {
+      setProfileErr(ex.message || 'Could not process selected photo');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
@@ -48,7 +93,8 @@ export function ProfileView({
   useEffect(() => {
     setFullName(user.fullName || '');
     setUpiId(user.upiId || '');
-  }, [user.fullName, user.upiId]);
+    setAvatarUrl(user.avatarUrl || '');
+  }, [user.fullName, user.upiId, user.avatarUrl]);
 
   useEffect(() => {
     if (!otpSent || secondsLeft <= 0) return;
@@ -74,6 +120,7 @@ export function ProfileView({
   const startEditingProfile = () => {
     setFullName(user.fullName || '');
     setUpiId(user.upiId || '');
+    setAvatarUrl(user.avatarUrl || '');
     setProfileErr('');
     setProfileMsg('');
     setIsEditingProfile(true);
@@ -82,6 +129,7 @@ export function ProfileView({
   const cancelEditingProfile = () => {
     setFullName(user.fullName || '');
     setUpiId(user.upiId || '');
+    setAvatarUrl(user.avatarUrl || '');
     setProfileErr('');
     setIsEditingProfile(false);
   };
@@ -92,7 +140,7 @@ export function ProfileView({
     setProfileMsg('');
     setSavingProfile(true);
     try {
-      await api.updateProfile({ fullName: fullName.trim(), upiId: upiId.trim() });
+      await api.updateProfile({ fullName: fullName.trim(), upiId: upiId.trim(), avatarUrl: avatarUrl || null });
       await onProfileUpdated();
       setIsEditingProfile(false);
       setProfileMsg('Profile details updated successfully.');
@@ -166,8 +214,16 @@ export function ProfileView({
       {/* Top Profile Header Bar with Separate Edit Option */}
       <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-base flex items-center justify-center shrink-0 shadow-sm">
-            {initials || <UserCircle className="w-6 h-6" />}
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-base flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+            {(isEditingProfile ? avatarUrl : user.avatarUrl) ? (
+              <img
+                src={(isEditingProfile ? avatarUrl : user.avatarUrl) || ''}
+                alt={user.fullName}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              initials || <UserCircle className="w-6 h-6" />
+            )}
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -244,6 +300,45 @@ export function ProfileView({
         >
           <div className="text-xs font-bold uppercase text-emerald-600 dark:text-emerald-400 tracking-wider">
             Edit Personal & UPI Details
+          </div>
+
+          <div className="flex items-center gap-4 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800">
+            <input
+              ref={avatarInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleAvatarFileChange}
+              className="hidden"
+            />
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white font-extrabold text-base flex items-center justify-center overflow-hidden shrink-0 shadow-sm">
+              {avatarUrl ? (
+                <img src={avatarUrl} alt={user.fullName} className="w-full h-full object-cover" />
+              ) : (
+                initials || <UserCircle className="w-6 h-6" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">Profile Photo</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => avatarInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5" /> {avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                </button>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl('')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" /> Remove
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

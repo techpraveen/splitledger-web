@@ -10,6 +10,7 @@ export interface SimplifiedTransfer {
 export interface GraphMember {
   userId: string;
   fullName: string;
+  avatarUrl?: string | null;
   upiId?: string;
 }
 
@@ -47,6 +48,7 @@ export function SimplifiedDebtGraph({
     return {
       userId: uid,
       fullName: found?.fullName || memberName(uid),
+      avatarUrl: found?.avatarUrl ?? null,
       upiId: found?.upiId,
     };
   });
@@ -92,6 +94,13 @@ export function SimplifiedDebtGraph({
       {/* Streamlined Circular Network Graph */}
       <div className="px-2 pt-1">
         <svg viewBox="0 0 350 232" className="w-full max-w-[330px] mx-auto block select-none">
+          <defs>
+            {nodes.filter((n) => n.avatarUrl).map((n) => (
+              <clipPath key={n.userId} id={`sdg-node-clip-${n.userId}`}>
+                <circle cx={coords.get(n.userId)?.x ?? 0} cy={coords.get(n.userId)?.y ?? 0} r={nodeRadius - 1} />
+              </clipPath>
+            ))}
+          </defs>
           <defs>
             <radialGradient id="sl-inline-center-glow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#10B981" stopOpacity="0.16" />
@@ -235,16 +244,28 @@ export function SimplifiedDebtGraph({
                   stroke={isReceiver || isActiveNode ? '#10B981' : '#94A3B8'}
                   strokeWidth={isReceiver || isActiveNode ? 2.2 : 1.5}
                 />
-                <text
-                  x={pos.x}
-                  y={pos.y + 3.5}
-                  textAnchor="middle"
-                  className="fill-slate-900 dark:fill-slate-100"
-                  fontSize="11"
-                  fontWeight="800"
-                >
-                  {getInitials(n.fullName)}
-                </text>
+                {n.avatarUrl ? (
+                  <image
+                    href={n.avatarUrl}
+                    x={pos.x - (nodeRadius - 1)}
+                    y={pos.y - (nodeRadius - 1)}
+                    width={(nodeRadius - 1) * 2}
+                    height={(nodeRadius - 1) * 2}
+                    preserveAspectRatio="xMidYMid slice"
+                    clipPath={`url(#sdg-node-clip-${n.userId})`}
+                  />
+                ) : (
+                  <text
+                    x={pos.x}
+                    y={pos.y + 3.5}
+                    textAnchor="middle"
+                    className="fill-slate-900 dark:fill-slate-100"
+                    fontSize="11"
+                    fontWeight="800"
+                  >
+                    {getInitials(n.fullName)}
+                  </text>
+                )}
                 <text
                   x={pos.x}
                   y={pos.y + nodeRadius + 13}

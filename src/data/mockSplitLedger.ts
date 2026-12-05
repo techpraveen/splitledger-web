@@ -1,8 +1,8 @@
-export interface UserProfile { id: string; fullName: string; email: string; upiId: string; }
-export interface GroupMember { userId: string; fullName: string; upiId: string; netBalance: number; }
+export interface UserProfile { id: string; fullName: string; email: string; upiId: string; avatarUrl?: string | null; }
+export interface GroupMember { userId: string; fullName: string; upiId: string; netBalance: number; avatarUrl?: string | null; }
 export interface ExpenseItem { id: string; groupId: string; title: string; category: string; totalAmount: number; paidByName: string; splitCount: number; createdAt: string; }
 export interface SettlementItem { id: string; groupId: string; groupName: string; payerId: string; payerName: string; payeeId: string; payeeName: string; payeeUpiId: string; amount: number; status: 'INITIATED'|'PAYMENT_CLAIMED'|'COMPLETED'|'REJECTED'; utrReference?: string; rejectionReason?: string; createdAt: string; }
-export interface AppNotificationItem { id: string; title: string; message: string; read: boolean; createdAt: string; }
+export interface AppNotificationItem { id: string; eventType?: string; title: string; message: string; referenceId?: string | null; groupId?: string | null; groupName?: string | null; read: boolean; createdAt: string; }
 export interface GroupItem { id: string; name: string; groupType: string; inviteCode: string; members: GroupMember[]; }
 
 export const INITIAL_USER: UserProfile = { id: 'u-praveen', fullName: 'Praveen Kumar Pandey', email: 'praveen@splitledger.in', upiId: 'praveen@okicici' };
