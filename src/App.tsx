@@ -138,6 +138,66 @@ export function App() {
     try { await loadGroupData(gid); } catch {}
   };
 
+  // Auto-signout after 5 minutes of complete inactivity (scrolling, typing, clicks, or touches keep session active)
+  useEffect(() => {
+    if (!user?.id) return;
+
+    const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+    const STORAGE_KEY = 'sl_last_activity_ts';
+    let timerId: number | undefined;
+    let lastThrottle = 0;
+
+    const performAutoLogout = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      logout();
+    };
+
+    const resetIdleTimer = (force = false) => {
+      const now = Date.now();
+      if (!force && now - lastThrottle < 1000) return;
+      lastThrottle = now;
+      localStorage.setItem(STORAGE_KEY, String(now));
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      timerId = window.setTimeout(performAutoLogout, IDLE_TIMEOUT_MS);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        const lastTs = Number(localStorage.getItem(STORAGE_KEY) || 0);
+        if (lastTs > 0 && Date.now() - lastTs >= IDLE_TIMEOUT_MS) {
+          performAutoLogout();
+        } else {
+          resetIdleTimer(true);
+        }
+      }
+    };
+
+    const activityEvents: (keyof WindowEventMap)[] = [
+      'scroll',
+      'mousemove',
+      'mousedown',
+      'keydown',
+      'touchstart',
+      'touchmove',
+      'wheel',
+      'click',
+    ];
+
+    resetIdleTimer(true);
+    activityEvents.forEach((evt) =>
+      window.addEventListener(evt, () => resetIdleTimer(false), { passive: true, capture: true })
+    );
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      if (timerId !== undefined) window.clearTimeout(timerId);
+      activityEvents.forEach((evt) =>
+        window.removeEventListener(evt, () => resetIdleTimer(false), { capture: true } as any)
+      );
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user?.id]);
+
   if (!authed) return <AuthScreen onAuthenticated={() => setAuthed(true)} dark={dark} onToggleDark={() => setDark(!dark)} />;
 
   const activeGroup = groups.find((g) => g.id === selectedGroupId) || groups[0];
@@ -225,65 +285,6 @@ export function App() {
     }
   };
 
-  // Auto-signout after 5 minutes of complete inactivity (scrolling, typing, clicks, or touches keep session active)
-  useEffect(() => {
-    if (!user?.id) return;
-
-    const IDLE_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
-    const STORAGE_KEY = 'sl_last_activity_ts';
-    let timerId: number | undefined;
-    let lastThrottle = 0;
-
-    const performAutoLogout = () => {
-      localStorage.removeItem(STORAGE_KEY);
-      logout();
-    };
-
-    const resetIdleTimer = (force = false) => {
-      const now = Date.now();
-      if (!force && now - lastThrottle < 1000) return;
-      lastThrottle = now;
-      localStorage.setItem(STORAGE_KEY, String(now));
-      if (timerId !== undefined) window.clearTimeout(timerId);
-      timerId = window.setTimeout(performAutoLogout, IDLE_TIMEOUT_MS);
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        const lastTs = Number(localStorage.getItem(STORAGE_KEY) || 0);
-        if (lastTs > 0 && Date.now() - lastTs >= IDLE_TIMEOUT_MS) {
-          performAutoLogout();
-        } else {
-          resetIdleTimer(true);
-        }
-      }
-    };
-
-    const activityEvents: (keyof WindowEventMap)[] = [
-      'scroll',
-      'mousemove',
-      'mousedown',
-      'keydown',
-      'touchstart',
-      'touchmove',
-      'wheel',
-      'click',
-    ];
-
-    resetIdleTimer(true);
-    activityEvents.forEach((evt) =>
-      window.addEventListener(evt, () => resetIdleTimer(false), { passive: true, capture: true })
-    );
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      if (timerId !== undefined) window.clearTimeout(timerId);
-      activityEvents.forEach((evt) =>
-        window.removeEventListener(evt, () => resetIdleTimer(false), { capture: true } as any)
-      );
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [user?.id]);
 
   const startSettlement = async (e: React.FormEvent) => {
     e.preventDefault();
