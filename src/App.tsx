@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send, UserCircle, CheckCheck, Share2 } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send, UserCircle, CheckCheck, Share2 , ChevronDown } from 'lucide-react';
 import { SplitLedgerLogo } from './components/SplitLedgerLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthScreen } from './components/AuthScreen';
@@ -499,7 +499,7 @@ export function App() {
                 </button>
               </div>
               {groups.length === 0 && (
-                <div className="p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
+                <><div className="lg:hidden flex items-center gap-2"><div className="relative flex-1 min-w-0"><select aria-label="Select Group" value={activeGroup?.id || ""} onChange={(e) => selectGroup(e.target.value)} className="w-full appearance-none pl-3.5 pr-9 py-2.5 rounded-xl border border-emerald-500/70 bg-emerald-50/70 dark:bg-emerald-950/40 text-slate-900 dark:text-white font-bold text-sm truncate focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer">{groups.map((g) => (<option key={g.id} value={g.id} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{g.name} ({g.groupType} • {g.inviteCode})</option>))}</select><ChevronDown className="w-4 h-4 text-emerald-600 dark:text-emerald-400 pointer-events-none absolute right-3 top-1/2 -translate-y-1/2" /></div>{activeGroup && (<button type="button" onClick={(e) => handleAddExpenseTrigger(e)} title="Add Expense" aria-label="Add Expense" className="w-10 h-10 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-sm active:scale-95 transition shrink-0 cursor-pointer"><Plus className="w-5 h-5 stroke-[2.5]" /></button>)}</div><div className="hidden lg:block p-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
                   <p className="text-xs text-slate-400">No groups yet.</p>
                   <button
                     type="button"
@@ -508,7 +508,7 @@ export function App() {
                   >
                     <Plus className="w-3.5 h-3.5" /> Create or Join Group
                   </button>
-                </div>
+                </div></>
               )}
               {groups.map((g) => (
                 <div key={g.id} className={`w-full p-3 rounded-xl border transition flex items-center justify-between gap-2 ${g.id === activeGroup?.id ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800'}`}>
