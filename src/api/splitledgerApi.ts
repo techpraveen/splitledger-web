@@ -14,6 +14,10 @@ async function req<T>(path: string, opts: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE}${path}`, { ...opts, headers });
   const text = await res.text();
   const data = text ? JSON.parse(text) : {};
+  if (res.status === 401 && !path.startsWith('/auth/')) {
+    clearToken();
+    window.location.reload();
+  }
   if (!res.ok) throw new Error(data.message || data.error || `HTTP ${res.status}`);
   return data as T;
 }
@@ -25,6 +29,10 @@ export const api = {
     req<{ accessToken: string }>('/auth/register/verify', { method: 'POST', body: JSON.stringify(body) }),
   login: (body: { email: string; password: string }) =>
     req<{ accessToken: string }>('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
+  forgotPasswordInit: (body: { email: string }) =>
+    req<{ message: string }>('/auth/forgot-password/initiate', { method: 'POST', body: JSON.stringify(body) }),
+  forgotPasswordReset: (body: { email: string; otp: string; newPassword: string }) =>
+    req<{ message: string }>('/auth/forgot-password/reset', { method: 'POST', body: JSON.stringify(body) }),
   me: () => req<{ id: string; fullName: string; email: string; upiId: string }>('/users/me'),
   updateUpi: (upiId: string) =>
     req('/users/me/upi', { method: 'PATCH', body: JSON.stringify({ upiId }) }),
@@ -38,7 +46,7 @@ export const api = {
   joinGroup: (inviteCode: string) =>
     req<any>('/groups/join', { method: 'POST', body: JSON.stringify({ inviteCode }) }),
   getExpenses: (groupId: string) => req<any[]>(`/expenses/group/${groupId}`),
-  getGroupBalances: (groupId: string) => req<any[]>(`/expenses/group/${groupId}/balances`),
+  getGroupBalances: (groupId: string) => req<any[]>(`/settlements/group/${groupId}/balances`),
   createExpense: (body: any) => req<any>('/expenses', { method: 'POST', body: JSON.stringify(body) }),
   getSettlements: () => req<any[]>('/settlements/pending-verifications'),
   getGroupSettlements: (groupId: string) => req<any[]>(`/settlements/group/${groupId}`),

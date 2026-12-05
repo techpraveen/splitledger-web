@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ShieldCheck, ArrowRight, Sparkles, AlertCircle, Clock, RotateCcw } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Sparkles, AlertCircle, Clock, RotateCcw, KeyRound, CheckCircle2 } from 'lucide-react';
 import { SplitLedgerLogo } from './SplitLedgerLogo';
 import { ThemeToggle } from './ThemeToggle';
 import { api, setToken } from '../api/splitledgerApi';
@@ -9,16 +9,18 @@ const OTP_TTL_SECONDS = 300;
 export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   onAuthenticated: () => void; dark: boolean; onToggleDark: () => void;
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
   const [step, setStep] = useState<'form' | 'otp'>('form');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [upiId, setUpiId] = useState('');
   const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
   const [otp, setOtp] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [info, setInfo] = useState('');
 
   useEffect(() => {
     if (step !== 'otp' || secondsLeft <= 0) return;
@@ -34,13 +36,28 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const switchMode = (next: 'login' | 'register' | 'forgot') => {
+    setMode(next);
+    setStep('form');
+    setSecondsLeft(0);
+    setOtp('');
+    setErr('');
+    setInfo('');
+  };
+
   const handleResendOtp = async () => {
     setErr('');
+    setInfo('');
     setLoading(true);
     try {
-      await api.register({ fullName, email, password, upiId });
+      if (mode === 'register') {
+        await api.register({ fullName, email, password, upiId });
+      } else if (mode === 'forgot') {
+        await api.forgotPasswordInit({ email });
+      }
       setOtp('');
       setSecondsLeft(OTP_TTL_SECONDS);
+      setInfo(`New OTP sent to ${email}`);
     } catch (ex: any) {
       setErr(ex.message || 'Could not resend OTP');
     } finally {
@@ -51,6 +68,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
+    setInfo('');
     setLoading(true);
     try {
       if (mode === 'register' && step === 'form') {
@@ -62,6 +80,17 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
         const tok = (res as any)?.accessToken || (res as any)?.access_token || (res as any)?.token;
         if (tok) setToken(tok);
         onAuthenticated();
+      } else if (mode === 'forgot' && step === 'form') {
+        const res = await api.forgotPasswordInit({ email });
+        setStep('otp');
+        setSecondsLeft(OTP_TTL_SECONDS);
+        setInfo(res.message || `OTP sent to ${email}`);
+      } else if (mode === 'forgot' && step === 'otp') {
+        const res = await api.forgotPasswordReset({ email, otp, newPassword });
+        switchMode('login');
+        setPassword('');
+        setNewPassword('');
+        setInfo(res.message || 'Password updated. Please sign in.');
       } else {
         const res = await api.login({ email, password });
         const tok = (res as any)?.accessToken || (res as any)?.access_token || (res as any)?.token;
@@ -75,9 +104,10 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
     }
   };
 
+  const showOtpFooter = (mode === 'register' || mode === 'forgot') && step === 'otp';
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#090D16] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
-      {/* Top Logo Bar on Mobile (order-1), Left Hero Column on Desktop (lg:order-1) */}
       <div className="order-1 lg:w-1/2 px-5 py-4 lg:p-16 flex flex-col justify-between bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950/80 text-white border-b lg:border-b-0 lg:border-r border-slate-800/80">
         <div className="flex items-center justify-between">
           <SplitLedgerLogo size="md" forceLight />
@@ -86,7 +116,6 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
           </div>
         </div>
 
-        {/* Desktop Hero Content */}
         <div className="hidden lg:block my-12 max-w-lg">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold mb-5">
             <Sparkles className="w-3.5 h-3.5" /> Event-Driven Group Ledger & Direct UPI
@@ -104,7 +133,6 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
         </div>
       </div>
 
-      {/* Sign In / Create Account Card: Immediately after logo on Mobile (order-2) */}
       <div className="order-2 lg:w-1/2 flex flex-col items-center justify-center px-4 py-6 sm:p-8 lg:p-16">
         <div className="hidden lg:flex w-full max-w-md justify-end mb-4">
           <ThemeToggle dark={dark} onToggle={onToggleDark} />
@@ -115,9 +143,11 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
               <button
                 key={m}
                 type="button"
-                onClick={() => { setMode(m); setStep('form'); setSecondsLeft(0); setErr(''); }}
+                onClick={() => switchMode(m)}
                 className={`flex-1 py-2 text-sm font-semibold rounded-lg transition cursor-pointer ${
-                  mode === m ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs' : 'text-slate-500'
+                  (mode === m || (mode === 'forgot' && m === 'login'))
+                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-500'
                 }`}
               >
                 {m === 'login' ? 'Sign In' : 'Create Account'}
@@ -131,8 +161,54 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
             </div>
           )}
 
+          {info && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-400 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" /> {info}
+            </div>
+          )}
+
           <form onSubmit={submit} className="space-y-3.5">
-            {step === 'form' ? (
+            {mode === 'forgot' ? (
+              step === 'form' ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    <KeyRound className="w-3.5 h-3.5 text-emerald-500" /> Reset Your Password
+                  </div>
+                  <p className="text-xs text-slate-500">Enter your registered email to receive a 6-digit reset OTP.</p>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Registered Email"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  />
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-500">
+                    Enter the 6-digit OTP sent to <b>{email}</b> and choose a new password:
+                  </p>
+                  <input
+                    maxLength={6}
+                    required
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value)}
+                    placeholder="6-digit OTP"
+                    className="w-full text-center tracking-[0.5em] font-mono text-2xl font-bold py-3 rounded-xl border border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30"
+                  />
+                  <input
+                    type="password"
+                    minLength={8}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New Password (min 8 chars)"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                  />
+                </div>
+              )
+            ) : step === 'form' ? (
               <>
                 {mode === 'register' && (
                   <>
@@ -185,7 +261,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
             )}
 
             <button
-              disabled={loading || (mode === 'register' && step === 'otp' && secondsLeft === 0)}
+              disabled={loading || (showOtpFooter && secondsLeft === 0)}
               type="submit"
               className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
@@ -195,11 +271,15 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                   ? 'Send OTP'
                   : mode === 'register' && step === 'otp'
                     ? 'Submit OTP'
-                    : 'Enter SplitLedger'}
+                    : mode === 'forgot' && step === 'form'
+                      ? 'Send Reset OTP'
+                      : mode === 'forgot' && step === 'otp'
+                        ? 'Reset Password'
+                        : 'Enter SplitLedger'}
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            {mode === 'register' && step === 'otp' && (
+            {showOtpFooter && (
               <div className="pt-1 flex items-center justify-between text-xs">
                 {secondsLeft > 0 ? (
                   <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
@@ -219,11 +299,36 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                 </button>
               </div>
             )}
+
+            {mode === 'login' && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                <span className="text-slate-400">Trouble signing in?</span>
+                <button
+                  type="button"
+                  onClick={() => switchMode('forgot')}
+                  className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Forgot Password?
+                </button>
+              </div>
+            )}
+
+            {mode === 'forgot' && (
+              <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-xs">
+                <span className="text-slate-400">Remembered your password?</span>
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                >
+                  Back to Sign In
+                </button>
+              </div>
+            )}
           </form>
         </div>
       </div>
 
-      {/* Product & Security Details at the Bottom on Mobile (order-3) */}
       <div className="order-3 lg:hidden px-5 py-6 mt-auto bg-slate-950 text-white border-t border-slate-800/80 space-y-3">
         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold">
           <Sparkles className="w-3 h-3" /> Event-Driven Group Ledger & Direct UPI

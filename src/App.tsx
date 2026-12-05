@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send } from 'lucide-react';
 import { SplitLedgerLogo } from './components/SplitLedgerLogo';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -16,6 +16,8 @@ export function App() {
   const [tab, setTab] = useState<'dashboard' | 'settlements' | 'notifications' | 'settings' | 'developer'>('dashboard');
   const [groups, setGroups] = useState<GroupItem[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState('');
+  const selectedGroupRef = useRef('');
+  const loadSeqRef = useRef(0);
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
   const [balances, setBalances] = useState<Record<string, number>>({});
   const [settlements, setSettlements] = useState<SettlementItem[]>([]);
@@ -34,6 +36,8 @@ export function App() {
   const [newGroupName, setNewGroupName] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [apiErr, setApiErr] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
@@ -42,12 +46,14 @@ export function App() {
 
   const loadGroupData = useCallback(async (gid: string) => {
     if (!gid) return;
+    const seq = ++loadSeqRef.current;
     const [ex, bal, grpStl, pendingStl] = await Promise.all([
       api.getExpenses(gid),
       api.getGroupBalances(gid).catch(() => []),
       api.getGroupSettlements(gid).catch(() => []),
       api.getSettlements().catch(() => []),
     ]);
+    if (seq !== loadSeqRef.current) return;
     setExpenses(ex || []);
     const bMap: Record<string, number> = {};
     (bal || []).forEach((b: any) => { bMap[b.userId] = Number(b.netBalance ?? 0); });
@@ -60,9 +66,12 @@ export function App() {
     setSettlements(Array.from(merged.values()));
   }, []);
 
-  const syncAll = useCallback(async () => {
+  const syncAll = useCallback(async (overrideGid?: string, silent = false) => {
     if (!getToken()) return;
-    setApiErr('');
+    if (!silent) {
+      setApiErr('');
+      setSyncing(true);
+    }
     try {
       const [me, gList, nList] = await Promise.all([
         api.me(), api.getGroups(), api.getNotifications(),
@@ -70,8 +79,9 @@ export function App() {
       setUser(me);
       setGroups(gList || []);
       setNotifs(nList || []);
-      const gid = selectedGroupId || gList?.[0]?.id || '';
+      const gid = overrideGid || selectedGroupRef.current || gList?.[0]?.id || '';
       if (gid) {
+        selectedGroupRef.current = gid;
         setSelectedGroupId(gid);
         await loadGroupData(gid);
       } else {
@@ -79,13 +89,39 @@ export function App() {
         setSettlements((pendingStl || []).map((s: any) => ({ ...s, amount: Number(s.amount ?? 0) })));
       }
     } catch (ex: any) {
-      setApiErr(ex.message || 'Backend sync error');
+      if (!silent) setApiErr(ex.message || 'Backend sync error');
+    } finally {
+      if (!silent) setSyncing(false);
     }
-  }, [selectedGroupId, loadGroupData]);
+  }, [loadGroupData]);
 
-  useEffect(() => { if (authed) syncAll(); }, [authed, syncAll]);
+  useEffect(() => {
+    if (!authed) return;
+    syncAll();
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncAll(undefined, true);
+      }
+    }, 5000);
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        syncAll(undefined, true);
+      }
+    };
+
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [authed, syncAll]);
 
   const selectGroup = async (gid: string) => {
+    selectedGroupRef.current = gid;
     setSelectedGroupId(gid);
     setTaggedIds([]);
     setCustomAmts({});
@@ -203,8 +239,11 @@ export function App() {
     try {
       const g = await api.createGroup({ name: newGroupName.trim(), groupType: 'TRIP' });
       setNewGroupName('');
-      if (g?.id) setSelectedGroupId(g.id);
-      await syncAll();
+      if (g?.id) {
+        selectedGroupRef.current = g.id;
+        setSelectedGroupId(g.id);
+      }
+      await syncAll(g?.id);
     } catch (ex: any) { setApiErr(ex.message); }
   };
 
@@ -214,8 +253,11 @@ export function App() {
     try {
       const g = await api.joinGroup(joinCode.trim());
       setJoinCode('');
-      if (g?.id) setSelectedGroupId(g.id);
-      await syncAll();
+      if (g?.id) {
+        selectedGroupRef.current = g.id;
+        setSelectedGroupId(g.id);
+      }
+      await syncAll(g?.id);
     } catch (ex: any) { setApiErr(ex.message); }
   };
 
@@ -225,6 +267,28 @@ export function App() {
   const verifyStl = async (id: string, approved: boolean) => {
     try { await api.verifySettlement(id, approved, approved ? undefined : 'UTR mismatch'); await syncAll(); } catch (ex: any) { setApiErr(ex.message); }
   };
+  const copyInviteCode = async (code: string) => {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(code);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedCode(true);
+      window.setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setApiErr('Could not copy invite code');
+    }
+  };
+
   const logout = () => { clearToken(); setAuthed(false); };
 
   const navItems = [
@@ -240,7 +304,7 @@ export function App() {
       <header className="lg:hidden sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md text-white px-4 py-3 flex items-center justify-between border-b border-slate-800">
         <SplitLedgerLogo size="sm" forceLight />
         <div className="flex items-center gap-2">
-          <button onClick={syncAll} aria-label="Refresh" className="p-2 rounded-xl bg-slate-900 text-emerald-400 border border-slate-800 cursor-pointer"><RefreshCw className="w-4 h-4" /></button>
+          <button onClick={() => syncAll()} aria-label="Refresh" className="p-2 rounded-xl bg-slate-900 text-emerald-400 border border-slate-800 cursor-pointer"><RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} /></button>
           <ThemeToggle dark={dark} onToggle={() => setDark(!dark)} />
           <button onClick={logout} aria-label="Sign Out" className="p-2 rounded-xl bg-slate-900 text-slate-400 border border-slate-800 cursor-pointer"><LogOut className="w-4 h-4" /></button>
         </div>
@@ -260,7 +324,7 @@ export function App() {
         <div className="hidden lg:flex items-center justify-between mb-6">
           <div><div className="text-xs font-semibold text-slate-400">Live Connected • {user.upiId}</div><h1 className="text-xl font-extrabold">{user.fullName}</h1></div>
           <div className="flex items-center gap-2.5">
-            <button onClick={syncAll} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"><RefreshCw className="w-3.5 h-3.5 text-emerald-500" /> Sync</button>
+            <button onClick={() => syncAll()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-xs font-semibold cursor-pointer"><RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? "animate-spin" : ""}`} /> Sync</button>
             <ThemeToggle dark={dark} onToggle={() => setDark(!dark)} />
           </div>
         </div>
@@ -295,7 +359,7 @@ export function App() {
                 <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                     <div><h2 className="text-base sm:text-lg font-extrabold">{activeGroup.name}</h2><span className="text-xs font-mono text-slate-500">Invite: {activeGroup.inviteCode}</span></div>
-                    <button onClick={() => navigator.clipboard?.writeText(activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 cursor-pointer"><Copy className="w-3.5 h-3.5" /> Copy</button>
+                    <button type="button" onClick={() => copyInviteCode(activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer">{copiedCode ? <><Check className="w-3.5 h-3.5 text-emerald-500" /> Copied!</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}</button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 my-4">
                     {members.map((m) => {
