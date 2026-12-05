@@ -1,4 +1,4 @@
-import { Code2, Rocket, CheckCircle2, Clock, Terminal, Cpu, Lock } from 'lucide-react';
+import { Code2, Rocket, CheckCircle2, Clock, Cpu, Lock } from 'lucide-react';
 
 interface ReleaseNote { version: string; date: string; status: 'LIVE' | 'NEXT' | 'PLANNED'; title: string; notes: string; }
 

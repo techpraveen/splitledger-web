@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send, UserCircle, CheckCheck, Sparkles, MessageCircle } from 'lucide-react';
+import { LayoutDashboard, Users, ArrowLeftRight, Bell, Settings, Code2, LogOut, Plus, Check, X, QrCode, Copy, RefreshCw, Send, UserCircle, CheckCheck, Share2 } from 'lucide-react';
 import { SplitLedgerLogo } from './components/SplitLedgerLogo';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthScreen } from './components/AuthScreen';
 import { UpiSettlementModal } from './components/UpiSettlementModal';
+import { SimplifiedDebtGraph } from './components/SimplifiedDebtGraph';
 import { SettingsSupportView } from './components/SettingsSupportView';
 import { ProfileView } from './components/ProfileView';
 import { DeveloperReleaseView } from './components/DeveloperReleaseView';
@@ -25,6 +26,8 @@ export function App() {
   const [settlements, setSettlements] = useState<SettlementItem[]>([]);
   const [notifs, setNotifs] = useState<AppNotificationItem[]>([]);
   const [activePayStl, setActivePayStl] = useState<SettlementItem | null>(null);
+  const expenseFormRef = useRef<HTMLFormElement | null>(null);
+  const expTitleInputRef = useRef<HTMLInputElement | null>(null);
 
   const [expTitle, setExpTitle] = useState('');
   const [expAmt, setExpAmt] = useState('');
@@ -36,10 +39,10 @@ export function App() {
   const [stlAmount, setStlAmount] = useState('');
 
   const [newGroupName, setNewGroupName] = useState('');
-  const [joinCode, setJoinCode] = useState('');
+  const [joinCode, setJoinCode] = useState(() => new URLSearchParams(window.location.search).get('join') || '');
   const [apiErr, setApiErr] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
-  const [showGroupSetup, setShowGroupSetup] = useState(false);
+  const [showGroupSetup, setShowGroupSetup] = useState(() => Boolean(new URLSearchParams(window.location.search).get('join')));
   const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
@@ -147,6 +150,31 @@ export function App() {
 
   const memberName = (uid: string, fallback?: string) =>
     fallback || members.find((m) => m.userId === uid)?.fullName || (uid === user.id ? user.fullName : 'Member');
+
+  const handleAddExpenseTrigger = (e?: any) => {
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    const formEl =
+      expenseFormRef.current ||
+      document.getElementById('splitledger-add-expense-form');
+    if (!formEl) return;
+
+    const rect = formEl.getBoundingClientRect();
+    const targetY = Math.max(0, window.scrollY + rect.top - 110);
+    window.scrollTo({ top: targetY, behavior: 'smooth' });
+    formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+    formEl.classList.add('ring-2', 'ring-emerald-500', 'rounded-2xl');
+    window.setTimeout(() => {
+      formEl.classList.remove('ring-2', 'ring-emerald-500', 'rounded-2xl');
+    }, 1500);
+
+    window.setTimeout(() => {
+      const inputEl =
+        expTitleInputRef.current ||
+        (document.getElementById('splitledger-expense-title') as HTMLInputElement | null);
+      inputEl?.focus({ preventScroll: true });
+    }, 400);
+  };
 
   const toggleTagMember = (uid: string) => {
     setTaggedIds((prev) => prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]);
@@ -270,6 +298,9 @@ export function App() {
       const g = await api.joinGroup(joinCode.trim());
       setJoinCode('');
       setShowGroupSetup(false);
+      if (window.location.search.includes('join=')) {
+        window.history.replaceState({}, '', window.location.pathname);
+      }
       if (g?.id) {
         selectedGroupRef.current = g.id;
         setSelectedGroupId(g.id);
@@ -304,6 +335,23 @@ export function App() {
     } catch {
       setApiErr('Could not copy invite code');
     }
+  };
+
+  const shareInviteCode = async (groupName: string, code: string) => {
+    const joinUrl = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(code)}`;
+    const message = `Join my SplitLedger group "${groupName}" to split expenses & settle directly via UPI!\nInvite Code: ${code}\nJoin link: ${joinUrl}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: `Join ${groupName} on SplitLedger`,
+          text: message,
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
   };
 
   const logout = () => { clearToken(); setAuthed(false); };
@@ -463,9 +511,23 @@ export function App() {
                 </div>
               )}
               {groups.map((g) => (
-                <button key={g.id} onClick={() => selectGroup(g.id)} className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${g.id === activeGroup?.id ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800'}`}>
-                  <div className="font-bold text-sm">{g.name}</div><div className="text-xs text-slate-500 font-mono">{g.groupType} • {g.inviteCode}</div>
-                </button>
+                <div key={g.id} className={`w-full p-3 rounded-xl border transition flex items-center justify-between gap-2 ${g.id === activeGroup?.id ? 'border-emerald-500 bg-emerald-50/60 dark:bg-emerald-950/40' : 'border-slate-200 dark:border-slate-800'}`}>
+                  <button type="button" onClick={() => selectGroup(g.id)} className="text-left min-w-0 flex-1 cursor-pointer">
+                    <div className="font-bold text-sm truncate">{g.name}</div>
+                    <div className="text-xs text-slate-500 font-mono truncate">{g.groupType} • {g.inviteCode}</div>
+                  </button>
+                  {g.id === activeGroup?.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleAddExpenseTrigger(e)}
+                      title="Add Expense"
+                      aria-label="Add Expense"
+                      className="w-8 h-8 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex items-center justify-center shadow-sm hover:scale-105 transition shrink-0 cursor-pointer"
+                    >
+                      <Plus className="w-4 h-4 stroke-[2.5]" />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
             <div className="lg:col-span-2 space-y-5">
@@ -473,7 +535,10 @@ export function App() {
                 <div className="bg-white dark:bg-slate-900 p-4 sm:p-6 rounded-2xl border border-slate-200 dark:border-slate-800">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
                     <div><h2 className="text-base sm:text-lg font-extrabold">{activeGroup.name}</h2><span className="text-xs font-mono text-slate-500">Invite: {activeGroup.inviteCode}</span></div>
-                    <button type="button" onClick={() => copyInviteCode(activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer">{copiedCode ? <><Check className="w-3.5 h-3.5 text-emerald-500" /> Copied!</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}</button>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => copyInviteCode(activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-500/15 hover:text-emerald-600 dark:hover:text-emerald-400 transition cursor-pointer">{copiedCode ? <><Check className="w-3.5 h-3.5 text-emerald-500" /> Copied!</> : <><Copy className="w-3.5 h-3.5" /> Copy</>}</button>
+                      <button type="button" onClick={() => shareInviteCode(activeGroup.name, activeGroup.inviteCode)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"><Share2 className="w-3.5 h-3.5" /> Share</button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 my-4">
                     {members.map((m) => {
@@ -495,51 +560,18 @@ export function App() {
                   </div>
 
                   {simplifiedDebts.length > 0 && (
-                    <div className="mb-4 p-3.5 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-slate-500/5 border border-emerald-500/30 space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                          <Sparkles className="w-3.5 h-3.5" /> Smart Simplify Debts ({simplifiedDebts.length} optimal transfer{simplifiedDebts.length > 1 ? 's' : ''})
-                        </div>
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Min-Cash-Flow</span>
-                      </div>
-                      <div className="space-y-2">
-                        {simplifiedDebts.map((d, idx) => {
-                          const payeeMember = members.find((m) => m.userId === d.toUserId);
-                          return (
-                            <div key={`${d.fromUserId}-${d.toUserId}-${idx}`} className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-white/80 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 text-xs">
-                              <div className="min-w-0">
-                                <span className="font-bold">{d.fromUserId === user.id ? 'You' : memberName(d.fromUserId)}</span>
-                                <span className="text-slate-400 mx-1.5">→</span>
-                                <span className="font-bold">{d.toUserId === user.id ? 'You' : memberName(d.toUserId)}</span>
-                                <span className="ml-2 font-extrabold text-emerald-600 dark:text-emerald-400">₹{d.amount.toFixed(2)}</span>
-                              </div>
-                              <div className="flex items-center gap-1.5">
-                                {d.fromUserId === user.id && payeeMember && (
-                                  <button
-                                    type="button"
-                                    onClick={() => quickSettleMember(payeeMember, d.amount)}
-                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold cursor-pointer"
-                                  >
-                                    Pay UPI
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => shareDebtWhatsApp(d.fromUserId, d.toUserId, d.amount)}
-                                  title="Share UPI reminder on WhatsApp"
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-600/15 text-teal-700 dark:text-teal-300 border border-teal-500/30 text-[11px] font-semibold hover:bg-teal-600/25 cursor-pointer"
-                                >
-                                  <MessageCircle className="w-3 h-3" /> WhatsApp
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
+                    <SimplifiedDebtGraph
+                      groupName={activeGroup.name}
+                      members={members}
+                      transfers={simplifiedDebts}
+                      currentUserId={user.id}
+                      memberName={(uid) => memberName(uid)}
+                      onPayMember={(payeeMember, amt) => quickSettleMember(payeeMember, amt)}
+                      onShareWhatsApp={(fromUid, toUid, amt) => shareDebtWhatsApp(fromUid, toUid, amt)}
+                    />
                   )}
 
-                  <form onSubmit={addExpense} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                  <form id="splitledger-add-expense-form" ref={expenseFormRef} onSubmit={addExpense} className="space-y-3 pt-3 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-[11px] font-bold uppercase text-slate-400 mr-1">Split Mode:</span>
                       {([
@@ -607,7 +639,7 @@ export function App() {
                     )}
 
                     <div className="flex flex-col sm:flex-row gap-2.5">
-                      <input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Expense title (e.g. Paid for Pranshu)" className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
+                      <input required id="splitledger-expense-title" ref={expTitleInputRef} value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder="Expense title (e.g. Paid for Pranshu)" className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
                       <input required type="number" min="1" step="0.01" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹ Amount" className="sm:w-32 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm" />
                       <button type="submit" className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-sm font-semibold cursor-pointer">
                         {splitMode === 'EQUAL' ? '+ Split Equal' : splitMode === 'TAG' ? '+ Tag & Charge' : '+ Split Custom'}
@@ -706,12 +738,12 @@ export function App() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-                    {(s.status === 'PENDING' || s.status === 'INITIATED') && s.payerId === user.id && (
+                    {((s.status as string) === 'PENDING' || s.status === 'INITIATED') && s.payerId === user.id && (
                       <button onClick={() => setActivePayStl(s)} className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                         <QrCode className="w-3.5 h-3.5" /> Pay UPI
                       </button>
                     )}
-                    {(s.status === 'CONFIRMATION_PENDING' || s.status === 'PAYMENT_CLAIMED') && s.payeeId === user.id && (
+                    {((s.status as string) === 'CONFIRMATION_PENDING' || s.status === 'PAYMENT_CLAIMED') && s.payeeId === user.id && (
                       <>
                         <button onClick={() => verifyStl(s.id, true)} className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
                           <Check className="w-3.5 h-3.5" /> Verify
@@ -743,7 +775,7 @@ export function App() {
               )}
             </div>
             {notifs.length === 0 && <p className="text-xs text-slate-400">No notifications yet.</p>}
-            {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(syncAll)} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
+            {notifs.map((n) => (<div key={n.id} onClick={() => api.markNotificationRead(n.id).then(() => syncAll())} className={`p-4 rounded-xl border cursor-pointer ${n.read ? 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800' : 'bg-emerald-50/70 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60'}`}><div className="font-bold text-sm">{n.title}</div><p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">{n.message}</p></div>))}
           </div>
         )}
         {tab === 'profile' && <ProfileView user={user} onProfileUpdated={() => syncAll()} />}
@@ -788,6 +820,17 @@ export function App() {
           })}
         </div>
       </nav>
+      {tab === 'dashboard' && !showGroupSetup && activeGroup && (
+        <button
+          type="button"
+          onClick={(e) => handleAddExpenseTrigger(e)}
+          aria-label="Add New Expense"
+          title="Add New Expense"
+          className="fixed bottom-20 right-4 lg:bottom-8 lg:right-8 z-40 w-14 h-14 rounded-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:brightness-105 active:scale-95 text-white shadow-xl shadow-emerald-950/40 flex items-center justify-center transition cursor-pointer"
+        >
+          <Plus className="w-7 h-7 stroke-[2.5]" />
+        </button>
+      )}
       {activePayStl && <UpiSettlementModal settlement={activePayStl} onClose={() => setActivePayStl(null)} onClaimUtr={claimUtr} />}
     </div>
   );
