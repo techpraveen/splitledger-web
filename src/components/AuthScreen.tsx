@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, ArrowRight, Sparkles, AlertCircle, Clock, RotateCcw, KeyRound, CheckCircle2 } from 'lucide-react';
 import { SplitLedgerLogo } from './SplitLedgerLogo';
 import { ThemeToggle } from './ThemeToggle';
@@ -19,6 +19,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
   const [otp, setOtp] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const [err, setErr] = useState('');
   const [info, setInfo] = useState('');
 
@@ -61,18 +62,22 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
     } catch (ex: any) {
       setErr(ex.message || 'Could not resend OTP');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setErr('');
     setInfo('');
     setLoading(true);
     try {
       if (mode === 'register' && step === 'form') {
         await api.register({ fullName, email, password, upiId });
+        setOtp('');
         setStep('otp');
         setSecondsLeft(OTP_TTL_SECONDS);
       } else if (mode === 'register' && step === 'otp') {
@@ -82,6 +87,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
         onAuthenticated();
       } else if (mode === 'forgot' && step === 'form') {
         const res = await api.forgotPasswordInit({ email });
+        setOtp('');
         setStep('otp');
         setSecondsLeft(OTP_TTL_SECONDS);
         setInfo(res.message || `OTP sent to ${email}`);
@@ -100,6 +106,7 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
     } catch (ex: any) {
       setErr(ex.message || 'Authentication failed');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -190,11 +197,15 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                     Enter the 6-digit OTP sent to <b>{email}</b> and choose a new password:
                   </p>
                   <input
+                    name="reset-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
                     maxLength={6}
                     required
                     value={otp}
-                    onChange={(e) => setOtp(e.target.value)}
-                    placeholder="6-digit OTP"
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                    placeholder="••••••"
                     className="w-full text-center tracking-[0.5em] font-mono text-2xl font-bold py-3 rounded-xl border border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30"
                   />
                   <input
@@ -251,10 +262,15 @@ export function AuthScreen({ onAuthenticated, dark, onToggleDark }: {
                   Enter 6-digit OTP sent to <b>{email}</b>:
                 </p>
                 <input
+                  name="signup-otp"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   required
                   value={otp}
-                  onChange={(e) => setOtp(e.target.value)}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                  placeholder="••••••"
                   className="w-full text-center tracking-[0.5em] font-mono text-2xl font-bold py-3 rounded-xl border border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30"
                 />
               </div>
